@@ -184,7 +184,7 @@ Konflikt-Review und Fixcheck ist dann der stärkste der betroffenen Einheiten.
 | `sync [-Key K]` | Branch ohne eigene Commits per ff, sonst per Rebase auf den Hauptbranch (Konflikt → 10); verweigert wie `start` bei uncommittetem Issue-Ordner im Hauptcheckout (12) |
 | `integrate [-Key K]` | Sperre → Konfiguration neu aus HEAD → Sauberkeit erneut → Rebase → Prüfungen → Gate (einmal je Tree) → ff → Sperre frei; bei 10 und nach einem Rebase auch bei 11 `ALTE_BASIS=`/`ALTER_TIP=` |
 | `commit -Nachricht m [-Gate] <dateien…>` | Pfadlisten-Commit (neue Dateien per `add -N`; bekannt ist ein Pfad aus Index oder HEAD, also auch nach `git rm`/`git mv` — dann alten und neuen Pfad nennen, sonst 12; Ergebnis geprüft); im Worktree keine `nurAufMain`-Dateien (12); im Hauptcheckout unter Sperre und mit `nummernPruefung`; `-Gate` nur im Hauptcheckout (Abschnitt 4) |
-| `finish -Key K` | nur aus dem Hauptcheckout und wenn integriert (Abschnitt 8): Gate-Ablage nach `<gateAblage>/_worktrees/<key>/` im Hauptcheckout (ohne Überschreiben), abweichende `.claude/settings.local.json` dorthin sichern, Junctions/Symlinks als Links entfernen, Worktree entfernen, Branch löschen |
+| `finish -Key K` | nur aus dem Hauptcheckout und wenn integriert (Abschnitt 8): Gate-Ablage nach `<gateAblage>/_worktrees/<key>/` im Hauptcheckout (ohne Überschreiben), abweichende `.claude/settings.local.json` dorthin sichern, `teardown` (scheitert es: 12, nichts entfernt), Junctions/Symlinks als Links entfernen, Worktree entfernen, Branch löschen |
 | `status` | Worktrees mit vollem Pfad, Branches, Vorsprung/Rückstand, `integriert` (Branch vollständig im Hauptbranch), offene Rebases, letzte Änderung, Sperren, Branches ohne Worktree (nicht integriert bzw. „integriert, ohne Worktree“), nicht registrierte Ordner unter `worktreeRoot` als „Rest (nicht registriert)“ |
 
 Ohne `-Key` gilt der Key des aktuellen Worktrees; `-Repo <pfad>` setzt das Startverzeichnis (Standard: das
@@ -200,6 +200,7 @@ von PowerShell, Exit 1), ist das Ergebnis nicht zu werten.
   "worktreeRoot": ".claude/worktrees",
   "issueOrdner": ["issues"],
   "setup": "",
+  "teardown": "",
   "gate": "pwsh -NoProfile -File scripts/gates.ps1",
   "schnelleGates": "",
   "gateAblage": ".gate-logs",
@@ -225,6 +226,14 @@ erlaubt, und jedes `muster` braucht mindestens eine Fanggruppe (sonst 1). Fehlt 
 `integrate` (12); `""` heißt bewusst „keine Gate-Kette“. `gate` ist eine PowerShell-Befehlszeile, Ketten mit `&&` oder `;`; jeder
 scheiternde Schritt macht das Gate rot. Sie startet keinen Hintergrundprozess, der sie überdauert: `wt`
 wartet auf das Prozessende, und ein noch laufender Gate-Prozess blockiert den nächsten Lauf (12).
+`setup` läuft beim Anlegen eines Worktrees (`wt start`) und im temporären Worktree von `wt commit -Gate`
+(`<worktreeRoot>/gate-p<PID>`) vor dem Gate, `teardown` vor dem Entfernen (`wt finish`, Abbau temporärer und
+verwaister Gate-Worktrees), etwa für eine Test-Datenbank je Worktree. Beide sind PowerShell-Befehlszeilen wie
+`gate` und laufen im Worktree; `setup`, `gate` und `teardown` erhalten `WT_KEY` (Ordnername unter
+`worktreeRoot`: Key klein bzw. `gate-p<PID>`), `WT_WORKTREE` und `WT_HAUPTCHECKOUT`. Scheitert `setup`: 12 (ein
+neuer Worktree bleibt, ein temporärer wird mit `teardown` abgebaut). Scheitert `teardown` bei `finish`: 12,
+nichts entfernt; beim Abbau von Gate-Worktrees nur WARNUNG, ein grünes Gate gilt. Sein Log liegt in der
+Gate-Ablage des Hauptcheckouts. Ein ohne `wt finish` entfernter Worktree erhält kein `teardown` (Mensch).
 `schnelleGates` nutzt nur die Session (Abschnitt 4). `gateAblage` ist der Ordner der Gate-Ablage
 (`review-gate.md` 2.5) und der Gate-Logs, ohne in HEAD versionierte Dateien (sonst 1); `wt start` legt ihn im
 Worktree an und ergänzt ihn in `info/exclude`, wenn er im Hauptcheckout oder im Worktree nicht ignoriert ist;
@@ -251,11 +260,15 @@ unterhalb der Repo-Wurzel eine Junction oder ein Symlink sein (sonst 1).
   Hauptcheckout, nachdem Fenster, Prozesse und aus dem Worktree gestartete Programme beendet sind. `finish`
   verweigert (12), bevor etwas gelöscht ist, wenn der Hauptcheckout nicht auf dem Hauptbranch steht, es im
   Worktree aufgerufen wird, der Ordner belegt ist oder ein Programm aus dem Worktree läuft (Meldung mit PID
-  und Pfad); einen Worktree mit Submodulen entfernt es nur, wenn diese sauber sind. Junctions und Symlinks im
+  und Pfad); einen Worktree mit Submodulen entfernt es nur, wenn diese sauber sind. Danach fährt es `teardown`
+  (scheitert es: 12, nichts entfernt); spätere Abbrüche mit 12 (Ordner inzwischen belegt, Links, von git
+  gemeldete Dateien) löschen keine Worktree-Dateien, die Ressource aus `teardown` ist dann aber abgebaut, und ein
+  erneutes `finish` fährt `teardown` noch einmal. Junctions und Symlinks im
   Worktree entfernen `finish` und der Abbau temporärer Gate-Worktrees als Links, nie ihre Ziele, und nennen
   sie mit Ziel (scheitert das: 12 mit Liste, nichts weiter gelöscht). Meldet git beim Entfernen geänderte oder
   ungetrackte Dateien: 12 mit deren Liste. `finish` nennt die übrigen ignorierten Einträge, die mit dem
   Worktree gelöscht werden. Einen leeren, nicht registrierten Ordner eines früheren Versuchs räumt ein
   erneuter Aufruf ab, wenn der Branch integriert ist; zu `<dir>.wt-probe-<pid>` (Fall 13) raten `finish`,
-  `start` und `status` zum Zurückbenennen. Verwaiste `_gate-*`-Ordner entfernt der nächste `wt commit -Gate`,
-  soweit möglich; andere Reste (`wt status`: „Rest entfernen, Mensch“) → Mensch.
+  `start` und `status` zum Zurückbenennen. Verwaiste temporäre Gate-Ordner (`gate-p<PID>`, aus älteren Ständen
+  `_gate-<PID>`) baut der nächste `wt commit -Gate` mit `teardown` ab, soweit möglich; andere Reste
+  (`wt status`: „Rest entfernen, Mensch“) → Mensch.

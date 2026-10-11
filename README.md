@@ -108,11 +108,11 @@ Aufruf `pwsh -NoProfile -File "$HOME/.claude/ai-sdlc/tools/wt.ps1" <befehl>` —
 Einschalten im Zielprojekt: Abschnitt `## Arbeitsbäume (ai-sdlc)` in der Projekt-CLAUDE.md (mit dem
 Pflichtsatz aus `arbeitsbaeume.md`: wann `EnterWorktree`/`ExitWorktree`, beim Beenden einer Session im
 Worktree immer „keep“, Verweis auf die Regeln, Commits im Hauptcheckout nur per `wt commit`), Projektwerte in
-`.ai-sdlc/arbeitsbaeume.json` — committet, `wt` liest sie aus HEAD — (Gate-Kette, schnelle Gates, Setup,
-Gate-Ablage, Dateien nur auf `main`, belegt gate-irrelevante Pfade, Nummernprüfung), gitignorierte
-Pflichtdateien in `.worktreeinclude`, `.claude/worktrees/` (keine Junction, kein Symlink) in der versionierten
-`.gitignore`, Git-Hooks ohne Dateiänderungen (den Formatter fahren die schnellen Gates), einmalig
-`git config rerere.enabled true` und `git config merge.conflictStyle zdiff3`. In Claude Code arbeitet jede
+`.ai-sdlc/arbeitsbaeume.json` — committet, `wt` liest sie aus HEAD — (Gate-Kette, schnelle Gates, Setup
+und Teardown je Worktree, Gate-Ablage, Dateien nur auf `main`, belegt gate-irrelevante Pfade,
+Nummernprüfung), gitignorierte Pflichtdateien in `.worktreeinclude`, `.claude/worktrees/` (keine Junction,
+kein Symlink) in der versionierten `.gitignore`, Git-Hooks ohne Dateiänderungen (den Formatter fahren die
+schnellen Gates), einmalig `git config rerere.enabled true` und `git config merge.conflictStyle zdiff3`. In Claude Code arbeitet jede
 Implementierung in einem Tab des Projektfensters (`EnterWorktree`); in der Codex-App öffnest du den
 Worktree-Ordner als eigenes Projekt — App-Worktree-Modus, „Hand off“ und die Git-Knöpfe der App bleiben
 dort tabu. Prüfen ohne Änderungen am Benutzerprofil: `pwsh -File tests/wt-smoke.ps1`.

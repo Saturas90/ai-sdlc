@@ -26,11 +26,13 @@ Befehle:
                                        Wurzel); im Hauptcheckout unter Sperre; -Gate nur im Hauptcheckout
                                        (committet die gegateten Bytes per commit-tree, ohne Git-Hooks)
   finish -Key K                        aus dem Hauptcheckout, nur wenn integriert: Gate-Ablage sichern,
-                                       Worktree und Branch entfernen
+                                       teardown, Worktree und Branch entfernen
   status                               Worktrees (mit Pfad), Reste, Sperren, Branches ohne Worktree
   help                                 Kurzhilfe
 
   Ohne -Key gilt der Key des aktuellen Worktrees. -Repo: Startverzeichnis (Standard: aktuelles).
+  setup, gate und teardown erhalten WT_KEY (Ordnername unter worktreeRoot: Key klein bzw. gate-p<PID>),
+  WT_WORKTREE und WT_HAUPTCHECKOUT. commit -Gate prüft im temporären Worktree <worktreeRoot>/gate-p<PID>.
   Die letzte Ausgabezeile lautet WT: <STATUS> <details> (fehlt nur bei PowerShell-Bindungsfehlern, Exit 1).
 
 Exitcodes: 0 OK · 1 FEHLER (Aufruf oder unerwartet) · 10 KONFLIKT · 11 ROT (Gate) · 12 BLOCKIERT ·
@@ -66,6 +68,9 @@ class WtExit : System.Exception {
 $script:Utf8 = [System.Text.UTF8Encoding]::new($false)
 $script:KeyMuster = '^[A-Za-z]+-[0-9]+$'
 $script:SlugMuster = '^[a-z0-9]+(-[a-z0-9]+)*$'
+# temporäre Gate-Worktrees von commit -Gate: gate-p<PID> (beginnt alphanumerisch, passt nie zum KeyMuster);
+# _gate-<PID> stammt von älteren Ständen und wird weiter abgeräumt
+$script:GateOrdnerMuster = '^(gate-p\d+|_gate-\d+)$'
 $script:KonfigRel = '.ai-sdlc/arbeitsbaeume.json'
 $script:PwshExe = $null
 $script:StdHandlesGeschuetzt = $false
@@ -247,6 +252,7 @@ function ConvertTo-Konfiguration($Text) {
         worktreeRoot         = '.claude/worktrees'
         issueOrdner          = @('issues')
         setup                = ''
+        teardown             = ''
         gate                 = $null
         schnelleGates        = ''
         nurAufMain           = @('projektplan.md')
@@ -297,13 +303,14 @@ function ConvertTo-Konfiguration($Text) {
     }
     $cfg['gateAblage'] = $ga
 
-    foreach ($n in @('setup', 'schnelleGates')) {
+    foreach ($n in @('setup', 'teardown', 'schnelleGates')) {
         if ($null -eq $cfg[$n]) { $cfg[$n] = '' }
         if ($cfg[$n] -isnot [string]) { Stop-Wt 1 'FEHLER' "Projektwert '$n' muss eine Zeichenkette sein" }
     }
     if ($null -ne $cfg['gate'] -and $cfg['gate'] -isnot [string]) { Stop-Wt 1 'FEHLER' "Projektwert 'gate' muss eine Zeichenkette sein" }
     if ($null -ne $cfg['gate']) { $cfg['gate'] = $cfg['gate'].Trim() }
     $cfg['setup'] = $cfg['setup'].Trim()
+    $cfg['teardown'] = $cfg['teardown'].Trim()
 
     foreach ($n in @('issueOrdner', 'nurAufMain', 'nurAufMainAusnahmen', 'gateIrrelevant')) {
         $cfg[$n] = [string[]]@(ConvertTo-TextListe $cfg[$n] $n | ForEach-Object { ConvertTo-RelPfad $_ } | Where-Object { $_ -ne '' })
@@ -902,12 +909,23 @@ function Read-ProzessAusgabe($Prozess, $Schreiber) {
     }
 }
 
-function Invoke-Befehlszeile([string]$Dir, [string]$Befehlszeile, [string]$LogPfad, [string]$InhaberPfad = '') {
+function Get-WtUmgebung($Ctx, [string]$Dir) {
+    # Umgebung für setup, gate und teardown: Ordnername unter worktreeRoot (Issue-Key klein bzw. gate-p<PID>),
+    # Worktree und Hauptcheckout
+    return @{
+        WT_KEY           = (Split-Path -Leaf (Norm $Dir))
+        WT_WORKTREE      = (Norm $Dir)
+        WT_HAUPTCHECKOUT = (Norm $Ctx.Main)
+    }
+}
+
+function Invoke-Befehlszeile([string]$Dir, [string]$Befehlszeile, [string]$LogPfad, [string]$InhaberPfad = '', [hashtable]$Umgebung = $null) {
     # Jeder scheiternde Schritt macht rot: Fehler beenden, ein Exitcode ≠ 0 eines nativen Befehls ist ein Fehler.
     $befehl = '$ErrorActionPreference=''Stop''; $PSNativeCommandUseErrorActionPreference=$true; ' + $Befehlszeile.Trim()
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
     $psi.FileName = Get-PwshExe
     foreach ($a in @('-NoProfile', '-Command', $befehl)) { $psi.ArgumentList.Add($a) }
+    if ($null -ne $Umgebung) { foreach ($e in $Umgebung.GetEnumerator()) { $psi.Environment[[string]$e.Key] = [string]$e.Value } }
     $psi.WorkingDirectory = $Dir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
@@ -1004,16 +1022,33 @@ function Copy-WorktreeInclude($Ctx, [string]$Ziel) {
     }
 }
 
-function Invoke-Setup($Ctx, [string]$Dir, [string]$LogDir, [string]$InhaberPfad = '') {
+function Invoke-Setup($Ctx, [string]$Dir, [string]$LogDir, [string]$InhaberPfad = '', [switch]$Temporaer) {
     $setup = $Ctx.Cfg.setup
     if (-not $setup) { return }
     $log = New-LogPfad $LogDir 'wt-setup'
     Write-Host "Setup läuft in $Dir (Log: $log)"
-    $code = Invoke-Befehlszeile $Dir $setup $log $InhaberPfad
+    $code = Invoke-Befehlszeile $Dir $setup $log $InhaberPfad (Get-WtUmgebung $Ctx $Dir)
     if ($code -ne 0) {
         Show-LogEnde $log
-        Stop-Wt 12 'BLOCKIERT' "Setup fehlgeschlagen (Exitcode $code); Worktree bleibt: $Dir; Log: $log"
+        $verbleib = if ($Temporaer) { "temporärer Gate-Worktree $Dir (Abbau: siehe Zeilen davor), nichts committet" } else { "Worktree bleibt: $Dir" }
+        Stop-Wt 12 'BLOCKIERT' "Setup fehlgeschlagen (Exitcode $code); $verbleib; Log: $log"
     }
+}
+
+function Invoke-Teardown($Ctx, [string]$Dir, [string]$LogWurzel, [string]$InhaberPfad = '') {
+    # projektseitiges Aufräumen vor dem Entfernen eines Worktrees (z. B. einer Test-DB-Instanz); wirft nicht bei
+    # Exitcode ≠ 0, liefert $null oder die Meldung samt Log. Ohne Projektwert teardown keinerlei Wirkung (auch keine
+    # Gate-Ablage); das Log liegt in der Gate-Ablage unter $LogWurzel (Hauptcheckout: überlebt das Entfernen).
+    # $InhaberPfad nur unter der Integrationssperre: ein nach Abbruch von wt weiterlaufender teardown blockiert dann
+    # wie ein verwaistes Gate.
+    $teardown = $Ctx.Cfg.teardown
+    if (-not $teardown) { return $null }
+    $log = New-LogPfad (Initialize-GateLogDir $Ctx $LogWurzel) 'wt-teardown'
+    Write-Host "teardown läuft in $Dir (Log: $log)"
+    $code = Invoke-Befehlszeile $Dir $teardown $log $InhaberPfad (Get-WtUmgebung $Ctx $Dir)
+    if ($code -eq 0) { return $null }
+    Show-LogEnde $log
+    return "teardown fehlgeschlagen (Exitcode $code); Log: $log"
 }
 
 function ConvertTo-SicherName([string]$Name) { return ($Name -replace '[\\/:*?"<>|]', '_') }
@@ -1132,7 +1167,7 @@ function Invoke-IntegrationsGate($Ctx, [string]$WtDir, [string]$Branch, [string]
     $logDir = Initialize-GateLogDir $Ctx $WtDir
     $log = New-LogPfad $logDir 'wt-gate'
     Write-Host "Gate läuft im Worktree auf Tree $(Kurz $tree) (Log: $log)"
-    $code = Invoke-Befehlszeile $WtDir $cfg.gate $log $InhaberPfad
+    $code = Invoke-Befehlszeile $WtDir $cfg.gate $log $InhaberPfad (Get-WtUmgebung $Ctx $WtDir)
     $headNach = First (Invoke-GitOk $WtDir @('rev-parse', 'HEAD')).Lines
     $nachher = @(Get-StatusZeilen $WtDir $cfg.gateAblage)
     $veraendert = ($headNach -ne $Sha) -or ($nachher.Count -gt 0)
@@ -1804,11 +1839,22 @@ function Remove-GateWorktree($Ctx, [string]$Dir) {
     }
 }
 
-function Remove-VerwaisteGateWorktrees($Ctx) {
+function Invoke-TeardownVerwaist($Ctx, [string]$Dir, [string]$InhaberPfad) {
+    # teardown für einen verwaisten Gate-Worktree bzw. Gate-Rest, soweit möglich; Fehler sind nur WARNUNG
+    try {
+        $td = Invoke-Teardown $Ctx $Dir $Ctx.Main $InhaberPfad
+        if ($td) { Write-Host "WARNUNG: ${Dir}: $td – Ordner wird trotzdem abgeräumt" }
+    } catch {
+        Write-Host "WARNUNG: ${Dir}: teardown nicht ausführbar ($($_.Exception.Message)) – Ordner wird trotzdem abgeräumt"
+    }
+}
+
+function Remove-VerwaisteGateWorktrees($Ctx, [string]$InhaberPfad) {
     foreach ($w in @(Get-Worktrees $Ctx.Main)) {
         $eltern = Norm (Split-Path -Parent $w.Path)
-        if ((Test-GleicherPfad $eltern $Ctx.RootDir) -and (Split-Path -Leaf $w.Path) -like '_gate-*') {
+        if ((Test-GleicherPfad $eltern $Ctx.RootDir) -and (Split-Path -Leaf $w.Path) -match $script:GateOrdnerMuster) {
             Write-Host "entferne verwaisten temporären Gate-Worktree $($w.Path)"
+            if (Test-Path -LiteralPath $w.Path -PathType Container) { Invoke-TeardownVerwaist $Ctx $w.Path $InhaberPfad }
             $grund = Remove-WorktreeLinks $w.Path
             if ($grund) { Stop-Wt 12 'BLOCKIERT' "verwaister Gate-Worktree $($w.Path): $grund – nichts gelöscht" }
             $r = Invoke-Git $Ctx.Main @('worktree', 'remove', '--force', $w.Path)
@@ -1819,12 +1865,13 @@ function Remove-VerwaisteGateWorktrees($Ctx) {
     if (-not (Test-Path -LiteralPath $Ctx.RootDir -PathType Container)) { return }
     $registriert = @(Get-Worktrees $Ctx.Main)
     foreach ($d in @(Get-ChildItem -LiteralPath $Ctx.RootDir -Directory -Force -ErrorAction SilentlyContinue)) {
-        if ($d.Name -notmatch '^_gate-\d+$') { continue }
+        if ($d.Name -notmatch $script:GateOrdnerMuster) { continue }
         if (@($registriert | Where-Object { Test-GleicherPfad $_.Path $d.FullName }).Count) { continue }
         if ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) {
             Write-Host "WARNUNG: $($d.FullName) ist ein Link – nicht entfernt"
             continue
         }
+        if (@(Get-ChildItem -LiteralPath $d.FullName -Force -ErrorAction SilentlyContinue).Count) { Invoke-TeardownVerwaist $Ctx $d.FullName $InhaberPfad }
         $grund = Remove-WorktreeLinks $d.FullName
         if ($grund) { Stop-Wt 12 'BLOCKIERT' "nicht registrierter Gate-Rest $($d.FullName): $grund – nichts gelöscht" }
         try {
@@ -1990,10 +2037,10 @@ function Invoke-GateCommit($Ctx, [string[]]$Liste) {
                 Write-Host 'keine Gate-Kette (Projektwert inzwischen leer)'
                 return (Invoke-HauptCommit $Ctx $Liste)
             }
-            if ($v -eq 1) { Remove-VerwaisteGateWorktrees $Ctx }
+            if ($v -eq 1) { Remove-VerwaisteGateWorktrees $Ctx $inhaber }
             Assert-HauptAufHauptbranch $Ctx
             $h0 = First (Invoke-GitOk $Ctx.Main @('rev-parse', 'HEAD')).Lines
-            $tmp = Join-Path $Ctx.RootDir "_gate-$PID"
+            $tmp = Join-Path $Ctx.RootDir "gate-p$PID"
             if (Test-Path -LiteralPath $tmp) { Stop-Wt 12 'BLOCKIERT' "temporärer Gate-Ordner existiert bereits: $tmp" }
             Write-Host "Versuch $v/${n}: Gate in temporärem Worktree auf $(Kurz $h0) plus genannte Dateien"
             $r = Invoke-Git $Ctx.Main @('worktree', 'add', '--detach', $tmp, $h0)
@@ -2005,6 +2052,7 @@ function Invoke-GateCommit($Ctx, [string[]]$Liste) {
             $log = ''
             $nichts = $false
             $abbau = $null
+            $setupBegonnen = $false
             # gegateter Stand je genannter Datei: Blob (per hash-object -w festgehalten), Modus und Inhalts-Hash
             # der Arbeitskopie beim Kopieren; $null = gelöscht
             $stand = [ordered]@{}
@@ -2051,12 +2099,22 @@ function Invoke-GateCommit($Ctx, [string[]]$Liste) {
                 } else {
                     Copy-WorktreeInclude $Ctx $tmp
                     $logDir = Initialize-GateLogDir $Ctx $Ctx.Main
-                    Invoke-Setup $Ctx $tmp $logDir $inhaber
+                    $setupBegonnen = $true
+                    Invoke-Setup $Ctx $tmp $logDir $inhaber -Temporaer
                     $log = New-LogPfad $logDir 'wt-gate'
                     Write-Host "Gate läuft im temporären Worktree (Log: $log)"
-                    $code = Invoke-Befehlszeile $tmp $cfg.gate $log $inhaber
+                    $code = Invoke-Befehlszeile $tmp $cfg.gate $log $inhaber (Get-WtUmgebung $Ctx $tmp)
                 }
             } finally {
+                # teardown nur, wenn setup begonnen hat; scheitert er, bleibt das Gate-Ergebnis gültig (WARNUNG)
+                if ($setupBegonnen) {
+                    try {
+                        $td = Invoke-Teardown $Ctx $tmp $Ctx.Main $inhaber
+                        if ($td) { Write-Host "WARNUNG: temporärer Gate-Worktree: $td – wird trotzdem abgebaut" }
+                    } catch {
+                        Write-Host "WARNUNG: temporärer Gate-Worktree: teardown nicht ausführbar ($($_.Exception.Message)) – wird trotzdem abgebaut"
+                    }
+                }
                 $abbau = Remove-GateWorktree $Ctx $tmp
             }
             if ($abbau) {
@@ -2400,6 +2458,9 @@ function Invoke-CmdFinish($Ctx) {
         if ($ignoriert.Count) {
             Write-Host ("Hinweis: mit dem Worktree werden auch diese ignorierten Einträge gelöscht: {0}" -f (@($ignoriert | Select-Object -First 20) -join ', '))
         }
+        # projektseitiges Aufräumen (Projektwert teardown) vor dem Entfernen; scheitert es, wird nichts entfernt
+        $td = Invoke-Teardown $Ctx $wtDir $Ctx.Main
+        if ($td) { Stop-Wt 12 'BLOCKIERT' "$td – Worktree $wtDir und Branch $branch bleiben, nichts gelöscht" }
         Test-OrdnerFrei $wtDir
         # Junctions/Symlinks zuerst selbst entfernen: git folgte Junctions und leerte deren Ziel
         $grund = Remove-WorktreeLinks $wtDir
@@ -2482,7 +2543,7 @@ function Invoke-CmdStatus($Ctx) {
             $inhalt = if ($anzahl -eq 0) { 'leer' } else { "$anzahl Einträge" }
             $rat = if ($d.Name -match '^(.+)\.wt-probe-\d+$') {
                 " – Ordner einer gescheiterten Belegungsprobe: nach $($Matches[1]) zurückbenennen, nicht 'git worktree prune'; Mensch"
-            } elseif ($d.Name -match '^_gate-\d+$') {
+            } elseif ($d.Name -match $script:GateOrdnerMuster) {
                 ' – räumt der nächste wt commit -Gate ab'
             } elseif ($anzahl -gt 0) {
                 ' – Rest entfernen, Mensch'
@@ -2601,9 +2662,10 @@ function Show-Hilfe {
         '  sync [-Key K]                        Branch auf den Hauptbranch bringen (ff bzw. Rebase)'
         '  integrate [-Key K]                   Rebase → Prüfungen → Gate → ff in den Hauptbranch'
         '  commit -Nachricht m [-Gate] <dat…>   Pfadlisten-Commit; -Gate nur im Hauptcheckout (committet die gegateten Bytes, ohne Git-Hooks)'
-        '  finish -Key K                        aus dem Hauptcheckout, nach Integration: Ablage sichern, Worktree und Branch entfernen'
+        '  finish -Key K                        aus dem Hauptcheckout, nach Integration: Ablage sichern, teardown, Worktree und Branch entfernen'
         '  status                               Worktrees mit Pfad, Reste, Sperren, Branches ohne Worktree'
         'Ohne -Key gilt der Key des aktuellen Worktrees.'
+        'setup, gate und teardown erhalten WT_KEY (Ordnername unter worktreeRoot), WT_WORKTREE und WT_HAUPTCHECKOUT.'
         'Regeln: ~/.claude/ai-sdlc/arbeitsbaeume.md (Claude Code) bzw. ~/.codex/ai-sdlc/arbeitsbaeume.md (Codex)'
         'Exitcodes: 0 OK, 1 FEHLER, 10 KONFLIKT, 11 ROT, 12 BLOCKIERT, 13 TEILZUSTAND, 14 NICHTS'
     ) | ForEach-Object { Write-Host $_ }
