@@ -31,8 +31,9 @@ Befehle:
   help                                 Kurzhilfe
 
   Ohne -Key gilt der Key des aktuellen Worktrees. -Repo: Startverzeichnis (Standard: aktuelles).
-  setup, gate und teardown erhalten WT_KEY (Ordnername unter worktreeRoot: Key klein bzw. gate-p<PID>),
-  WT_WORKTREE und WT_HAUPTCHECKOUT. commit -Gate prüft im temporären Worktree <worktreeRoot>/gate-p<PID>.
+  setup, gate und teardown erhalten WT_KEY (Ordnername unter worktreeRoot: Key klein bzw. gate-p<PID>, bei
+  Resten älterer Stände _gate-<PID>), WT_WORKTREE und WT_HAUPTCHECKOUT. commit -Gate prüft im temporären
+  Worktree <worktreeRoot>/gate-p<PID>.
   Die letzte Ausgabezeile lautet WT: <STATUS> <details> (fehlt nur bei PowerShell-Bindungsfehlern, Exit 1).
 
 Exitcodes: 0 OK · 1 FEHLER (Aufruf oder unerwartet) · 10 KONFLIKT · 11 ROT (Gate) · 12 BLOCKIERT ·
@@ -910,8 +911,8 @@ function Read-ProzessAusgabe($Prozess, $Schreiber) {
 }
 
 function Get-WtUmgebung($Ctx, [string]$Dir) {
-    # Umgebung für setup, gate und teardown: Ordnername unter worktreeRoot (Issue-Key klein bzw. gate-p<PID>),
-    # Worktree und Hauptcheckout
+    # Umgebung für setup, gate und teardown: Ordnername unter worktreeRoot (Issue-Key klein bzw. gate-p<PID>, bei
+    # Resten älterer Stände _gate-<PID>), Worktree und Hauptcheckout
     return @{
         WT_KEY           = (Split-Path -Leaf (Norm $Dir))
         WT_WORKTREE      = (Norm $Dir)

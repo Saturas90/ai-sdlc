@@ -29,12 +29,23 @@ Sauberkeitsprüfungen nehmen ihn aus) und `sperreWartenMinuten` (Standard 240). 
 `nurAufMainAusnahmen` und `gateIrrelevant` enthalten kein `*`, `?` oder `[` (sonst 1). `gate` ist eine
 PowerShell-Befehlszeile (Ketten mit `&&` oder `;`): Jeder scheiternde Schritt macht sie rot, und sie
 hinterlässt keinen Hintergrundprozess ohne Ende. `setup` läuft beim Anlegen eines Worktrees und im temporären
-Worktree von `wt commit -Gate` (`<worktreeRoot>/gate-p<PID>`) vor dem Gate, `teardown` vor dem Entfernen
-(`wt finish`, Abbau temporärer und verwaister Gate-Worktrees), etwa für eine Test-Datenbank je Worktree; beide
-sind PowerShell-Befehlszeilen im Worktree. `setup`, `gate` und `teardown` erhalten `WT_KEY` (Ordnername unter
-`worktreeRoot`: Key klein bzw. `gate-p<PID>`), `WT_WORKTREE` und `WT_HAUPTCHECKOUT`. Scheitert `setup`: 12 (ein
-neuer Worktree bleibt, ein temporärer wird mit `teardown` abgebaut); scheitert `teardown` bei `finish`: 12,
-nichts entfernt, beim Abbau von Gate-Worktrees nur WARNUNG (ein grünes Gate gilt); das Log liegt in der
+Worktree von `wt commit -Gate` (`<worktreeRoot>/gate-p<PID>`) vor dem Gate, jeweils nach dem Kopieren laut
+`.worktreeinclude`; `teardown` läuft vor dem Entfernen (`wt finish`, Abbau verwaister Gate-Worktrees und des
+temporären, dort sobald er für einen Gate-Lauf eingerichtet wird, auch ohne oder bei scheiterndem `setup`), etwa
+für eine Test-Datenbank je Worktree; beide sind PowerShell-Befehlszeilen im Worktree. `setup`, `gate` und `teardown` erhalten `WT_KEY` (Ordnername unter
+`worktreeRoot`: Key klein bzw. `gate-p<PID>`, bei Resten älterer Stände `_gate-<PID>`), `WT_WORKTREE` und
+`WT_HAUPTCHECKOUT`. Anforderungen an die Projektbefehle: Befehle der Sitzung erhalten `WT_*` nicht, deshalb muss
+`setup` Verbindungsdaten in einer ignorierten Datei im Worktree ablegen und dabei vom Hauptcheckout kopierte
+überschreiben. `teardown` muss wiederholbar sein und mit 0 enden, wenn es nichts aufzuräumen gibt (erneutes
+`finish`, Gate-Reste, Worktrees ohne früheres `setup`); Projektskripte ruft es am besten über
+`WT_HAUPTCHECKOUT` auf, weil Gate-Reste keinen vollständigen, aktuellen Checkout enthalten — `gate` dagegen prüft
+mit den Skripten des Worktrees. `setup` und `teardown` dürfen im Worktree nur ignorierte Dateien hinterlassen
+(sonst 12: Sauberkeitsprüfungen bzw. git beim Entfernen) und keinen Prozess, der ihn belegt (`finish` prüft die
+Belegung vor und nach `teardown`, 12). Scheitert `setup`: 12; ein temporärer Worktree wird mit `teardown`
+abgebaut, ein neuer bleibt, und ein erneutes `wt start` holt `setup` nicht nach — vom Hauptcheckout kopierte
+Verbindungsdaten blieben dann stehen, deshalb vor der Arbeit dort `setup` mit den `WT_*`-Werten von Hand
+nachholen oder den Worktree per `wt finish` (ohne eigene Commits gilt der Branch als integriert) entfernen und
+neu anlegen (Nutzer). Scheitert `teardown` bei `finish`: 12, nichts entfernt, beim Abbau von Gate-Worktrees nur WARNUNG (ein grünes Gate gilt); das Log liegt in der
 Gate-Ablage des Hauptcheckouts. Ein ohne `wt finish` entfernter Worktree erhält kein `teardown` (Nutzer).
 Gitignorierte Pflichtdateien neuer Worktrees stehen in `.worktreeinclude`.
 
@@ -188,9 +199,11 @@ und mit `nummernPruefung`, nur dort `-Gate`. `finish -Key K`, `status`: siehe �
   Branch. Wird es im Worktree aufgerufen, ist der Ordner belegt oder läuft ein Programm aus dem Worktree
   (Meldung mit PID und Pfad), verweigert es (12), bevor etwas
   gelöscht ist: schließen und erneut aufrufen; meldet git beim Entfernen veränderte oder ungetrackte Dateien,
-  endet es mit 12 und nennt sie. Spätere Abbrüche mit 12 nach einem erfolgreichen `teardown` (Ordner inzwischen
-  belegt, Links, von git gemeldete Dateien) löschen keine Worktree-Dateien, die Ressource aus `teardown` ist dann
-  aber abgebaut; ein erneutes `finish` fährt `teardown` noch einmal. Einen Worktree mit initialisierten
+  endet es mit 12 und nennt sie. Spätere Abbrüche mit 12 nach einem erfolgreichen `teardown`, aber vor dem
+  Löschen (Ordner inzwischen belegt, Links, von git gemeldete Dateien) löschen keine versionierten Dateien (schon
+  entfernte Links können fehlen), die Ressource aus `teardown` ist dann aber abgebaut; ein erneutes `finish` fährt
+  `teardown` noch einmal. Scheitert git beim Löschen selbst, kann der Worktree teilweise gelöscht und abgemeldet
+  sein, dann folgt kein erneutes `teardown` (Rest-Ordner, Nutzer). Einen Worktree mit initialisierten
   Submodulen entfernt es nur, wenn diese sauber sind (sonst 12).
   Junctions und Symlinks im Worktree entfernen `finish` und der Abbau temporärer
   Gate-Worktrees nur als Links, nie ihre Ziele, und nennen sie mit Ziel (scheitert das: 12 mit Liste, nichts
