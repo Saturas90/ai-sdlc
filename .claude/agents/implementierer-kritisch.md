@@ -1,6 +1,6 @@
 ---
 name: implementierer-kritisch
-description: Setzt `[K]`-Einheiten und Einheiten mit `Prüftiefe: L` eines freigegebenen Implementierungsplans in Code um; nach einer max-Eskalation (Konvergenz-Stopp) Autor jeder Einheit, dann mit effort max. Bleibt strikt im Scope. Wird vom /implementieren-Skill aufgerufen.
+description: 'Setzt `[K]`-Einheiten und Einheiten mit `Prüftiefe: L` eines freigegebenen Implementierungsplans in Code um; nach einer max-Eskalation (Konvergenz-Stopp) Autor jeder Einheit, dann mit effort max. Bleibt strikt im Scope. Wird vom /implementieren-Skill aufgerufen.'
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: opus
 effort: xhigh

@@ -1,6 +1,6 @@
 ---
 name: mechaniker
-description: Erledigt token-arme Mechanik mit günstigem Modell — Impl-Plan-Schritte abhaken und Commits im Format "IS-<NNN>: <kurz>" erstellen. Trifft keine inhaltlichen Entscheidungen.
+description: 'Erledigt token-arme Mechanik mit günstigem Modell — Impl-Plan-Schritte abhaken und Commits im Format "IS-<NNN>: <kurz>" erstellen. Trifft keine inhaltlichen Entscheidungen.'
 tools: Read, Edit, Bash
 model: haiku
 effort: low
