@@ -110,7 +110,9 @@ Pflichtsatz aus `arbeitsbaeume.md`: wann `EnterWorktree`/`ExitWorktree`, beim Be
 Worktree immer „keep“, Verweis auf die Regeln, Commits im Hauptcheckout nur per `wt commit`), Projektwerte in
 `.ai-sdlc/arbeitsbaeume.json` — committet, `wt` liest sie aus HEAD — (Gate-Kette, schnelle Gates, Setup
 und Teardown je Worktree, Gate-Ablage, Dateien nur auf `main`, belegt gate-irrelevante Pfade,
-Nummernprüfung), gitignorierte Pflichtdateien in `.worktreeinclude`, `.claude/worktrees/` (keine Junction,
+optional eine leichte Nachprüfung für Pfade wie Planungs- und Doku-Ordner statt einer erneuten Kette,
+wenn sich nur diese seit dem letzten grünen Lauf geändert haben, Nummernprüfung), gitignorierte
+Pflichtdateien in `.worktreeinclude`, `.claude/worktrees/` (keine Junction,
 kein Symlink) in der versionierten `.gitignore`, Git-Hooks ohne Dateiänderungen (den Formatter fahren die
 schnellen Gates), einmalig `git config rerere.enabled true` und `git config merge.conflictStyle zdiff3`. In Claude Code arbeitet jede
 Implementierung in einem Tab des Projektfensters (`EnterWorktree`); in der Codex-App öffnest du den

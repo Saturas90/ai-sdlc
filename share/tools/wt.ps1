@@ -31,9 +31,12 @@ Befehle:
   help                                 Kurzhilfe
 
   Ohne -Key gilt der Key des aktuellen Worktrees. -Repo: Startverzeichnis (Standard: aktuelles).
-  setup, gate und teardown erhalten WT_KEY (Ordnername unter worktreeRoot: Key klein bzw. gate-p<PID>, bei
-  Resten älterer Stände _gate-<PID>), WT_WORKTREE und WT_HAUPTCHECKOUT. commit -Gate prüft im temporären
-  Worktree <worktreeRoot>/gate-p<PID>.
+  setup, gate, nachpruefung und teardown erhalten WT_KEY (Ordnername unter worktreeRoot: Key klein bzw.
+  gate-p<PID>, bei Resten älterer Stände _gate-<PID>), WT_WORKTREE und WT_HAUPTCHECKOUT. commit -Gate prüft im
+  temporären Worktree <worktreeRoot>/gate-p<PID>.
+  Leichte Nachprüfung (integrate; commit -Gate innerhalb desselben Aufrufs): Haben sich seit dem letzten
+  grünen Lauf nur Pfade aus nachpruefungPfade (und gateIrrelevant) geändert, läuft statt der Kette der
+  Projektwert nachpruefung; die Konfigurationsdatei ist immer gate-relevant.
   Die letzte Ausgabezeile lautet WT: <STATUS> <details> (fehlt nur bei PowerShell-Bindungsfehlern, Exit 1).
 
 Exitcodes: 0 OK · 1 FEHLER (Aufruf oder unerwartet) · 10 KONFLIKT · 11 ROT (Gate) · 12 BLOCKIERT ·
@@ -259,6 +262,8 @@ function ConvertTo-Konfiguration($Text) {
         nurAufMain           = @('projektplan.md')
         nurAufMainAusnahmen  = @()
         gateIrrelevant       = @()
+        nachpruefung         = ''
+        nachpruefungPfade    = @()
         nummernPruefung      = @([ordered]@{ ordner = 'docs/adr'; muster = '^ADR-(\d{4})-' })
         integrationsVersuche = 3
         sperreWartenMinuten  = 240
@@ -304,7 +309,7 @@ function ConvertTo-Konfiguration($Text) {
     }
     $cfg['gateAblage'] = $ga
 
-    foreach ($n in @('setup', 'teardown', 'schnelleGates')) {
+    foreach ($n in @('setup', 'teardown', 'schnelleGates', 'nachpruefung')) {
         if ($null -eq $cfg[$n]) { $cfg[$n] = '' }
         if ($cfg[$n] -isnot [string]) { Stop-Wt 1 'FEHLER' "Projektwert '$n' muss eine Zeichenkette sein" }
     }
@@ -312,12 +317,17 @@ function ConvertTo-Konfiguration($Text) {
     if ($null -ne $cfg['gate']) { $cfg['gate'] = $cfg['gate'].Trim() }
     $cfg['setup'] = $cfg['setup'].Trim()
     $cfg['teardown'] = $cfg['teardown'].Trim()
+    $cfg['nachpruefung'] = $cfg['nachpruefung'].Trim()
 
-    foreach ($n in @('issueOrdner', 'nurAufMain', 'nurAufMainAusnahmen', 'gateIrrelevant')) {
+    foreach ($n in @('issueOrdner', 'nurAufMain', 'nurAufMainAusnahmen', 'gateIrrelevant', 'nachpruefungPfade')) {
         $cfg[$n] = [string[]]@(ConvertTo-TextListe $cfg[$n] $n | ForEach-Object { ConvertTo-RelPfad $_ } | Where-Object { $_ -ne '' })
     }
+    # ohne Befehl entfiele die Nachprüfung still, und Pfade mit Lesern blieben ungeprüft
+    if ($cfg['nachpruefungPfade'].Count -and -not $cfg['nachpruefung']) {
+        Stop-Wt 1 'FEHLER' "Projektwert 'nachpruefung' fehlt oder ist leer, 'nachpruefungPfade' ist aber gesetzt"
+    }
     # Muster würden wörtlich verglichen und Prüfungen still abschalten
-    foreach ($n in @('nurAufMain', 'nurAufMainAusnahmen', 'gateIrrelevant')) {
+    foreach ($n in @('nurAufMain', 'nurAufMainAusnahmen', 'gateIrrelevant', 'nachpruefungPfade')) {
         foreach ($e in $cfg[$n]) {
             if (Test-Muster $e) {
                 Stop-Wt 1 'FEHLER' "Projektwert '$n': Eintrag '$e' enthält ein Muster (* ? [) – erlaubt sind feste Pfade und Ordner mit / am Ende"
@@ -1104,11 +1114,65 @@ function Invoke-RebaseSchritt([string]$WtDir, [string]$Hb, [string]$Was) {
     Stop-Wt 10 'KONFLIKT' ("Rebase von {0} auf {1}: {2} Konfliktdatei(en)" -f $Was, $Hb, $dateien.Count)
 }
 
-function Write-GateNachweis([string]$Dir, [string]$Tree, [string]$Commit, [string]$Branch, $Log, $AbgeleitetVon) {
+function Write-GateNachweis([string]$Dir, [string]$Tree, [string]$Commit, [string]$Branch, $Log, $AbgeleitetVon, $Nachpruefung = $null) {
+    # log: Log der vollen Kette (bei abgeleiteten Nachweisen das des Ursprungs); nachpruefung: Log der leichten
+    # Nachprüfung, die diesen Tree aus abgeleitetVon ableitet
     [void][IO.Directory]::CreateDirectory($Dir)
     $o = [ordered]@{ tree = $Tree; commit = $Commit; branch = $Branch; zeit = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')
-        log = $Log; abgeleitetVon = $AbgeleitetVon }
+        log = $Log; abgeleitetVon = $AbgeleitetVon; nachpruefung = $Nachpruefung }
     [IO.File]::WriteAllText((Join-Path $Dir "$Tree.ok"), ($o | ConvertTo-Json), $script:Utf8)
+}
+
+function Get-GateEinstufung($Cfg, [string[]]$Pfade) {
+    # Geänderte Pfade seit einem geprüften Stand: 'irrelevant' (nur gateIrrelevant), 'nachpruefung' (sonst nur
+    # nachpruefungPfade), 'gate' (mindestens ein anderer Pfad). Die Konfigurationsdatei zählt immer als 'gate': sie
+    # bestimmt die Befehle selbst.
+    $leicht = $false
+    foreach ($p in @($Pfade)) {
+        if ([string]::Equals((ConvertTo-RelPfad $p), $script:KonfigRel, [StringComparison]::OrdinalIgnoreCase)) { return 'gate' }
+        if (Test-PfadTreffer $p $Cfg.gateIrrelevant) { continue }
+        if ($Cfg.nachpruefung -and (Test-PfadTreffer $p $Cfg.nachpruefungPfade)) { $leicht = $true; continue }
+        return 'gate'
+    }
+    if ($leicht) { return 'nachpruefung' }
+    return 'irrelevant'
+}
+
+function Invoke-WorktreeLauf($Ctx, [string]$WtDir, [string]$Sha, [string]$Tree, [switch]$Nachpruefung, [string]$InhaberPfad) {
+    # volle Kette (gate) bzw. leichte Nachprüfung im lebenden Worktree; liefert das Log oder stoppt (ROT, BLOCKIERT)
+    $cfg = $Ctx.Cfg
+    if ($Nachpruefung) {
+        $befehl = $cfg.nachpruefung; $praefix = 'wt-nachpruefung'; $name = 'Nachprüfung'; $vor = 'vor der Nachprüfung'
+        $kein = 'keine Nachprüfung'; $hinweis = 'Die Nachprüfung hat'; $laeuft = 'leichte Nachprüfung läuft'
+    } else {
+        $befehl = $cfg.gate; $praefix = 'wt-gate'; $name = 'Gate'; $vor = 'vor dem Gate'
+        $kein = 'kein Gate'; $hinweis = 'Das Gate hat'; $laeuft = 'Gate läuft'
+    }
+    # Der Nachweis gilt dem HEAD-Tree; deshalb unmittelbar vor dem Lauf ein sauberer Arbeitsbaum
+    $vorher = @(Get-StatusZeilen $WtDir $cfg.gateAblage)
+    if ($vorher.Count) {
+        Write-Host "Worktree $vor nicht sauber:"
+        $vorher | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }
+        Stop-Wt 12 'BLOCKIERT' "Worktree $vor nicht sauber ($($vorher.Count) Einträge) – $kein, keine Integration"
+    }
+    $logDir = Initialize-GateLogDir $Ctx $WtDir
+    $log = New-LogPfad $logDir $praefix
+    Write-Host "$laeuft im Worktree auf Tree $(Kurz $Tree) (Log: $log)"
+    $code = Invoke-Befehlszeile $WtDir $befehl $log $InhaberPfad (Get-WtUmgebung $Ctx $WtDir)
+    $headNach = First (Invoke-GitOk $WtDir @('rev-parse', 'HEAD')).Lines
+    $nachher = @(Get-StatusZeilen $WtDir $cfg.gateAblage)
+    $veraendert = ($headNach -ne $Sha) -or ($nachher.Count -gt 0)
+    if ($code -ne 0) {
+        Show-LogEnde $log
+        if ($veraendert) { Write-Host "Hinweis: $hinweis außerdem HEAD oder den Arbeitsbaum verändert." }
+        Stop-Wt 11 'ROT' "$name rot (Exitcode $code); Log: $log"
+    }
+    if ($veraendert) {
+        if ($headNach -ne $Sha) { Write-Host "HEAD vorher $(Kurz $Sha), nachher $(Kurz $headNach)" }
+        $nachher | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }
+        Stop-Wt 12 'BLOCKIERT' "$name hat HEAD oder den Arbeitsbaum verändert – kein Nachweis, keine Integration"
+    }
+    return $log
 }
 
 function Set-LetzterTree([string]$Pfad, [string]$Tree) {
@@ -1140,17 +1204,26 @@ function Invoke-IntegrationsGate($Ctx, [string]$WtDir, [string]$Branch, [string]
     if (Test-Path -LiteralPath $letzterPfad -PathType Leaf) {
         $alt = ([IO.File]::ReadAllText($letzterPfad)).Trim()
         if ($alt -match '^[0-9a-f]{40,64}$') {
-            $d = Invoke-Git $WtDir @('diff', '--name-only', '--no-renames', '--ignore-submodules=none', '--no-ext-diff', '--no-relative', $alt, $tree)
+            # -z: ohne gequotete Pfade (Sonderzeichen), sonst träfe keiner gateIrrelevant bzw. nachpruefungPfade
+            $d = Invoke-Git $WtDir @('diff', '--name-only', '-z', '--no-renames', '--ignore-submodules=none', '--no-ext-diff', '--no-relative', $alt, $tree)
             if ($d.Code -eq 0) {
-                $alle = @($d.Lines)
-                $relevant = @($alle | Where-Object { -not (Test-PfadTreffer $_ $cfg.gateIrrelevant) })
+                $alle = @(Split-Nul $d.Out)
+                $einstufung = Get-GateEinstufung $cfg $alle
+                $relevant = @($alle | Where-Object { (Get-GateEinstufung $cfg @($_)) -eq 'gate' })
                 if ($alle.Count -eq 0 -and $alt -ne $tree) {
                     # verschiedene Trees ohne sichtbaren Unterschied: nichts ableiten
                     Write-Host "Gate-Neulauf: Tree $(Kurz $tree) weicht von Tree $(Kurz $alt) ab, der Diff ist aber leer"
-                } elseif ($relevant.Count -eq 0) {
+                } elseif ($einstufung -eq 'irrelevant') {
                     Write-GateNachweis $gatesDir $tree $Sha $Branch (Get-NachweisLog (Join-Path $gatesDir "$alt.ok")) $alt
                     Set-LetzterTree $letzterPfad $tree
                     Write-Host ("seit gegatetem Tree {0} nur gate-irrelevante Änderungen ({1} Pfade) – Nachweis abgeleitet, kein Neulauf" -f (Kurz $alt), $alle.Count)
+                    return
+                } elseif ($einstufung -eq 'nachpruefung') {
+                    Write-Host ("seit gegatetem Tree {0} nur Pfade aus nachpruefungPfade bzw. gateIrrelevant ({1} Pfade) – leichte Nachprüfung statt Neulauf" -f (Kurz $alt), $alle.Count)
+                    $nLog = Invoke-WorktreeLauf $Ctx $WtDir $Sha $tree -Nachpruefung -InhaberPfad $InhaberPfad
+                    Write-GateNachweis $gatesDir $tree $Sha $Branch (Get-NachweisLog (Join-Path $gatesDir "$alt.ok")) $alt $nLog
+                    Set-LetzterTree $letzterPfad $tree
+                    Write-Host "Nachprüfung grün; Nachweis für Tree $(Kurz $tree) aus Tree $(Kurz $alt) abgeleitet"
                     return
                 } else {
                     Write-Host ("Gate-Neulauf: {0} gate-relevante Pfade seit Tree {1}" -f $relevant.Count, (Kurz $alt))
@@ -1158,30 +1231,7 @@ function Invoke-IntegrationsGate($Ctx, [string]$WtDir, [string]$Branch, [string]
             }
         }
     }
-    # Der Nachweis gilt dem HEAD-Tree; deshalb unmittelbar vor dem Gate ein sauberer Arbeitsbaum
-    $vorher = @(Get-StatusZeilen $WtDir $cfg.gateAblage)
-    if ($vorher.Count) {
-        Write-Host 'Worktree vor dem Gate nicht sauber:'
-        $vorher | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }
-        Stop-Wt 12 'BLOCKIERT' "Worktree vor dem Gate nicht sauber ($($vorher.Count) Einträge) – kein Gate, keine Integration"
-    }
-    $logDir = Initialize-GateLogDir $Ctx $WtDir
-    $log = New-LogPfad $logDir 'wt-gate'
-    Write-Host "Gate läuft im Worktree auf Tree $(Kurz $tree) (Log: $log)"
-    $code = Invoke-Befehlszeile $WtDir $cfg.gate $log $InhaberPfad (Get-WtUmgebung $Ctx $WtDir)
-    $headNach = First (Invoke-GitOk $WtDir @('rev-parse', 'HEAD')).Lines
-    $nachher = @(Get-StatusZeilen $WtDir $cfg.gateAblage)
-    $veraendert = ($headNach -ne $Sha) -or ($nachher.Count -gt 0)
-    if ($code -ne 0) {
-        Show-LogEnde $log
-        if ($veraendert) { Write-Host 'Hinweis: Das Gate hat außerdem HEAD oder den Arbeitsbaum verändert.' }
-        Stop-Wt 11 'ROT' "Gate rot (Exitcode $code); Log: $log"
-    }
-    if ($veraendert) {
-        if ($headNach -ne $Sha) { Write-Host "HEAD vorher $(Kurz $Sha), nachher $(Kurz $headNach)" }
-        $nachher | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }
-        Stop-Wt 12 'BLOCKIERT' 'Gate hat HEAD oder den Arbeitsbaum verändert – kein Nachweis, keine Integration'
-    }
+    $log = Invoke-WorktreeLauf $Ctx $WtDir $Sha $tree -InhaberPfad $InhaberPfad
     Write-GateNachweis $gatesDir $tree $Sha $Branch $log $null
     Set-LetzterTree $letzterPfad $tree
     Write-Host "Gate grün; Nachweis für Tree $(Kurz $tree) geschrieben"
@@ -1897,6 +1947,22 @@ function Get-AbweichendeDateien($Ctx, $Stand) {
     }
 }
 
+function Test-GleicherStand($Alt, $Neu) {
+    # zwei gegatete Stände der genannten Dateien (Blob, Modus, Inhalts-Hash; $null = gelöscht) sind gleich
+    # (Namen der lokalen Variablen bewusst verschieden von den Parametern: PowerShell unterscheidet keine Groß-/Kleinschreibung)
+    foreach ($f in @(@($Alt.Keys) + @($Neu.Keys))) {
+        if (-not $Alt.Contains($f) -or -not $Neu.Contains($f)) { return $false }
+        $eAlt = $Alt[$f]
+        $eNeu = $Neu[$f]
+        if ($null -eq $eAlt -or $null -eq $eNeu) {
+            if ($null -ne $eAlt -or $null -ne $eNeu) { return $false }
+            continue
+        }
+        if ($eAlt.Blob -ne $eNeu.Blob -or $eAlt.Modus -ne $eNeu.Modus -or $eAlt.Hash -ne $eNeu.Hash) { return $false }
+    }
+    return $true
+}
+
 function Get-BaumEintraege([string]$Wurzel, [string]$Rev, [string[]]$Liste) {
     # Modus und Blob je Pfad in $Rev bzw. im Index (nur vorhandene Pfade)
     $e = @{}
@@ -2026,6 +2092,8 @@ function Invoke-GateCommit($Ctx, [string[]]$Liste) {
     try {
         Assert-KeinVerwaistesGate $inhaber
         Write-Inhaber $inhaber 'commit -Gate (Hauptcheckout)'
+        # letzter grüner Lauf (volles Gate oder leichte Nachprüfung): HEAD und gegateter Stand der genannten Dateien
+        $gruen = $null
         $n = 1
         for ($v = 1; $v -le $n; $v++) {
             Update-KontextKonfig $Ctx
@@ -2054,6 +2122,7 @@ function Invoke-GateCommit($Ctx, [string[]]$Liste) {
             $nichts = $false
             $abbau = $null
             $setupBegonnen = $false
+            $leicht = $false
             # gegateter Stand je genannter Datei: Blob (per hash-object -w festgehalten), Modus und Inhalts-Hash
             # der Arbeitskopie beim Kopieren; $null = gelöscht
             $stand = [ordered]@{}
@@ -2098,13 +2167,38 @@ function Invoke-GateCommit($Ctx, [string[]]$Liste) {
                 if (-not $aenderung) {
                     $nichts = $true
                 } else {
+                    # leichte Nachprüfung statt Gate nur, wenn sich seit dem letzten grünen Lauf allein Pfade aus
+                    # nachpruefungPfade bzw. gateIrrelevant geändert haben und die genannten Dateien byte-gleich sind
+                    if ($null -ne $gruen -and $cfg.nachpruefung) {
+                        $seit = @(Split-Nul (Invoke-GitOk $Ctx.Main @('diff', '--name-only', '-z', '--no-renames', '--ignore-submodules=none',
+                                    '--no-ext-diff', '--no-relative', $gruen.Head, $h0)).Out)
+                        $tg = First (Invoke-GitOk $Ctx.Main @('rev-parse', "$($gruen.Head)^{tree}")).Lines
+                        $th = First (Invoke-GitOk $Ctx.Main @('rev-parse', "$h0^{tree}")).Lines
+                        $genanntSeit = @($seit | Where-Object { $Liste -contains $_ })
+                        if ($seit.Count -eq 0 -and $tg -ne $th) {
+                            Write-Host "seit grünem Lauf auf $(Kurz $gruen.Head): anderer Tree, leerer Diff – volles Gate"
+                        } elseif ((Get-GateEinstufung $cfg $seit) -eq 'gate' -or $genanntSeit.Count) {
+                            Write-Host "seit grünem Lauf auf $(Kurz $gruen.Head): gate-relevante Pfade oder genannte Dateien geändert – volles Gate"
+                        } elseif (-not (Test-GleicherStand $gruen.Stand $stand)) {
+                            Write-Host 'genannte Dateien seit dem grünen Lauf in der Arbeitskopie geändert – volles Gate'
+                        } else {
+                            $leicht = $true
+                            Write-Host ("seit grünem Lauf auf {0} nur Pfade aus nachpruefungPfade bzw. gateIrrelevant ({1} Pfade) – leichte Nachprüfung statt Gate" -f (Kurz $gruen.Head), $seit.Count)
+                        }
+                    }
                     Copy-WorktreeInclude $Ctx $tmp
                     $logDir = Initialize-GateLogDir $Ctx $Ctx.Main
                     $setupBegonnen = $true
                     Invoke-Setup $Ctx $tmp $logDir $inhaber -Temporaer
-                    $log = New-LogPfad $logDir 'wt-gate'
-                    Write-Host "Gate läuft im temporären Worktree (Log: $log)"
-                    $code = Invoke-Befehlszeile $tmp $cfg.gate $log $inhaber (Get-WtUmgebung $Ctx $tmp)
+                    if ($leicht) {
+                        $log = New-LogPfad $logDir 'wt-nachpruefung'
+                        Write-Host "leichte Nachprüfung läuft im temporären Worktree (Log: $log)"
+                        $code = Invoke-Befehlszeile $tmp $cfg.nachpruefung $log $inhaber (Get-WtUmgebung $Ctx $tmp)
+                    } else {
+                        $log = New-LogPfad $logDir 'wt-gate'
+                        Write-Host "Gate läuft im temporären Worktree (Log: $log)"
+                        $code = Invoke-Befehlszeile $tmp $cfg.gate $log $inhaber (Get-WtUmgebung $Ctx $tmp)
+                    }
                 }
             } finally {
                 # teardown nur, wenn setup begonnen hat; scheitert er, bleibt das Gate-Ergebnis gültig (WARNUNG)
@@ -2118,15 +2212,17 @@ function Invoke-GateCommit($Ctx, [string[]]$Liste) {
                 }
                 $abbau = Remove-GateWorktree $Ctx $tmp
             }
+            $laufName = if ($leicht) { 'Nachprüfung' } else { 'Gate' }
             if ($abbau) {
-                $gateText = if ($nichts) { 'kein Gate-Lauf' } elseif ($code -eq 0) { 'Gate grün' } else { "Gate rot (Exitcode $code)" }
+                $gateText = if ($nichts) { 'kein Gate-Lauf' } elseif ($code -eq 0) { "$laufName grün" } else { "$laufName rot (Exitcode $code)" }
                 Stop-Wt 12 'BLOCKIERT' "temporärer Gate-Worktree $tmp nicht abgebaut ($abbau; $gateText) – nichts gelöscht, nichts committet"
             }
             if ($nichts) { Stop-Wt 14 'NICHTS' 'keine Änderungen an den genannten Dateien' }
             if ($code -ne 0) {
                 Show-LogEnde $log
-                Stop-Wt 11 'ROT' "Gate rot (Exitcode $code); nichts committet; Log: $log"
+                Stop-Wt 11 'ROT' "$laufName rot (Exitcode $code); nichts committet; Log: $log"
             }
+            $gruen = [pscustomobject]@{ Head = $h0; Stand = $stand }
             $sha = ''
             $mainSperre = Lock-Datei (Join-Path $Ctx.LockDir 'main.lock') 120 'Hauptcheckout-Sperre' ''
             try {
@@ -2136,22 +2232,27 @@ function Invoke-GateCommit($Ctx, [string[]]$Liste) {
                 if ($h1 -ne $h0) {
                     $pf = @(Split-Nul (Invoke-GitOk $Ctx.Main @('diff', '--name-only', '-z', '--no-renames', '--ignore-submodules=none',
                                 '--no-ext-diff', '--no-relative', $h0, $h1)).Out)
-                    $rel = @($pf | Where-Object { -not (Test-PfadTreffer $_ $cfg.gateIrrelevant) })
+                    $einstufung = Get-GateEinstufung $cfg $pf
+                    $rel = @($pf | Where-Object { (Get-GateEinstufung $cfg @($_)) -eq 'gate' })
                     $genannt = @($pf | Where-Object { $Liste -contains $_ })
                     $t0 = First (Invoke-GitOk $Ctx.Main @('rev-parse', "$h0^{tree}")).Lines
                     $t1 = First (Invoke-GitOk $Ctx.Main @('rev-parse', "$h1^{tree}")).Lines
+                    $waehrend = if ($leicht) { 'während der Nachprüfung' } else { 'während des Gates' }
                     if ($pf.Count -eq 0 -and $t0 -ne $t1) {
                         $nochmal = $true
-                        Write-Host 'HEAD hat sich während des Gates bewegt (anderer Tree, leerer Diff) – neuer Lauf'
-                    } elseif ($rel.Count) {
+                        Write-Host "HEAD hat sich $waehrend bewegt (anderer Tree, leerer Diff) – neuer Lauf"
+                    } elseif ($einstufung -eq 'gate') {
                         $nochmal = $true
-                        Write-Host "HEAD hat sich während des Gates bewegt ($($rel.Count) gate-relevante Pfade) – neuer Lauf"
+                        Write-Host "HEAD hat sich $waehrend bewegt ($($rel.Count) gate-relevante Pfade) – neuer Lauf"
                     } elseif ($genannt.Count) {
                         # der gegatete Blob überschriebe den inzwischen committeten Stand
                         $nochmal = $true
-                        Write-Host "HEAD hat sich während des Gates bewegt und ändert genannte Dateien ($($genannt -join ', ')) – neuer Lauf"
+                        Write-Host "HEAD hat sich $waehrend bewegt und ändert genannte Dateien ($($genannt -join ', ')) – neuer Lauf"
+                    } elseif ($einstufung -eq 'nachpruefung') {
+                        $nochmal = $true
+                        Write-Host "HEAD hat sich $waehrend bewegt ($($pf.Count) Pfade, nur aus nachpruefungPfade bzw. gateIrrelevant) – neuer Lauf"
                     } else {
-                        Write-Host 'HEAD hat sich während des Gates bewegt, nur gate-irrelevante Pfade – Ergebnis gilt'
+                        Write-Host "HEAD hat sich $waehrend bewegt, nur gate-irrelevante Pfade – Ergebnis gilt"
                     }
                 }
                 if (-not $nochmal) {
@@ -2666,7 +2767,7 @@ function Show-Hilfe {
         '  finish -Key K                        aus dem Hauptcheckout, nach Integration: Ablage sichern, teardown, Worktree und Branch entfernen'
         '  status                               Worktrees mit Pfad, Reste, Sperren, Branches ohne Worktree'
         'Ohne -Key gilt der Key des aktuellen Worktrees.'
-        'setup, gate und teardown erhalten WT_KEY (Ordnername unter worktreeRoot), WT_WORKTREE und WT_HAUPTCHECKOUT.'
+        'setup, gate, nachpruefung und teardown erhalten WT_KEY (Ordnername unter worktreeRoot), WT_WORKTREE und WT_HAUPTCHECKOUT.'
         'Regeln: ~/.claude/ai-sdlc/arbeitsbaeume.md (Claude Code) bzw. ~/.codex/ai-sdlc/arbeitsbaeume.md (Codex)'
         'Exitcodes: 0 OK, 1 FEHLER, 10 KONFLIKT, 11 ROT, 12 BLOCKIERT, 13 TEILZUSTAND, 14 NICHTS'
     ) | ForEach-Object { Write-Host $_ }
