@@ -151,9 +151,10 @@ function Test-Registriert([string]$Pfad) {
     $false
 }
 
+# temporäre Gate-Worktrees von commit -Gate (gate-p<PID>, ältere Stände _gate-<PID>): Ordner oder Registrierung
 function Test-GateReste {
-    $ordner = @(Get-ChildItem -LiteralPath $wtWurzel -Directory -Filter '_gate-*' -ErrorAction SilentlyContinue)
-    $eintraege = @(Get-WorktreeEintraege | Where-Object { $_ -match '[\\/]_gate-[^\\/]*$' })
+    $ordner = @(Get-ChildItem -LiteralPath $wtWurzel -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(gate-p|_gate-)' })
+    $eintraege = @(Get-WorktreeEintraege | Where-Object { $_ -match '[\\/](gate-p|_gate-)[^\\/]*$' })
     ($ordner.Count + $eintraege.Count) -gt 0
 }
 
@@ -186,6 +187,11 @@ function Test-Menge($Ist, [string[]]$Soll) {
 
 function Get-Zaehler {
     if (Test-Path -LiteralPath $zaehlerDatei) { [int](Read-Text $zaehlerDatei).Trim() } else { 0 }
+}
+
+# Läufe der leichten Nachprüfung (nachpruefung.ps1)
+function Get-NZaehler {
+    if (Test-Path -LiteralPath $nZaehlerDatei) { [int](Read-Text $nZaehlerDatei).Trim() } else { 0 }
 }
 
 function Get-Nachweis([string]$Tree, [string]$Fall) {
@@ -418,6 +424,30 @@ function Reset-Konfig([string]$Nachricht) {
     Set-KonfigCommit $konfigText $Nachricht
 }
 
+# Befehlszeile für die Projektwerte setup, gate und teardown: ruft haken.ps1 (außerhalb des Repos) mit der Phase auf.
+function Get-HakenBefehl([string]$Phase) {
+    "pwsh -NoProfile -File '$($hakenSkript.Replace("'", "''"))' $Phase"
+}
+
+# Zeilen des Haken-Protokolls: Phase, WT_KEY, WT_WORKTREE, WT_HAUPTCHECKOUT und Arbeitsverzeichnis je Aufruf.
+function Get-HakenZeilen {
+    if (-not (Test-Path -LiteralPath $hakenLog)) { return @() }
+    @(Get-Content -LiteralPath $hakenLog | Where-Object { $_ } | ForEach-Object {
+            $t = $_ -split '\|', 5
+            [pscustomobject]@{ Phase = $t[0]; Key = $t[1]; Worktree = $t[2]; Haupt = $t[3]; Ort = $t[4] }
+        })
+}
+
+function Test-HakenZeile($Zeile, [string]$Phase, [string]$Key, [string]$Ordner) {
+    ($null -ne $Zeile) -and $Zeile.Phase -ceq $Phase -and $Zeile.Key -ceq $Key -and (Test-GleicherPfad $Zeile.Worktree $Ordner) -and
+    (Test-GleicherPfad $Zeile.Haupt $haupt) -and (Test-GleicherPfad $Zeile.Ort $Ordner)
+}
+
+function Format-HakenZeilen {
+    $z = @(Get-HakenZeilen | ForEach-Object { "$($_.Phase) WT_KEY=$($_.Key) WT_WORKTREE=$($_.Worktree) WT_HAUPTCHECKOUT=$($_.Haupt) in $($_.Ort)" })
+    if ($z.Count) { $z -join ' | ' } else { '(keine)' }
+}
+
 # Wert einer Ausgabezeile „NAME=wert“ (z. B. WORKTREE=); $null, wenn sie fehlt oder mehrfach vorkommt.
 function Get-AusgabeWert($Ergebnis, [string]$Name) {
     $muster = '^\s*' + [regex]::Escape($Name) + '='
@@ -595,7 +625,9 @@ function Assert-Wt($Ergebnis, [int]$Code, [string]$Status, [string]$Fall) {
 # --- Testlauf ----------------------------------------------------------------------------------
 
 $envNamen = @('GIT_CONFIG_GLOBAL', 'WT_SMOKE_ZAEHLER', 'WT_SMOKE_HAUPT', 'WT_SMOKE_MARKE', 'WT_SMOKE_BEWEGEN',
-    'WT_SMOKE_AENDERN', 'WT_SMOKE_LAEUFT', 'WT_SMOKE_HALTEN', 'WT_SMOKE_DAEMON', 'WT_SMOKE_ENDE', 'WT_SMOKE_KANARIE')
+    'WT_SMOKE_AENDERN', 'WT_SMOKE_LAEUFT', 'WT_SMOKE_HALTEN', 'WT_SMOKE_DAEMON', 'WT_SMOKE_ENDE', 'WT_SMOKE_KANARIE',
+    'WT_SMOKE_HAKEN', 'WT_SMOKE_HAKEN_ROT', 'WT_SMOKE_NZAEHLER', 'WT_SMOKE_NMARKE', 'WT_SMOKE_NBEWEGEN', 'WT_KEY',
+    'WT_WORKTREE', 'WT_HAUPTCHECKOUT')
 $envAlt = @{}
 foreach ($name in $envNamen) { $envAlt[$name] = [Environment]::GetEnvironmentVariable($name) }
 $script:Prozesse = [Collections.Generic.List[Diagnostics.Process]]::new()
@@ -609,8 +641,12 @@ try {
     $konfigText = New-KonfigText
     $zaehlerDatei = Join-Path $testPath 'gate-zaehler.txt'
     $marke = Join-Path $testPath 'main-bewegt.marke'
+    $nZaehlerDatei = Join-Path $testPath 'nachpruefung-zaehler.txt'
+    $nMarke = Join-Path $testPath 'main-bewegt-nachpruefung.marke'
     $halterSkript = Join-Path $testPath 'halter.ps1'
     $schreiberSkript = Join-Path $testPath 'schreiber.ps1'
+    $hakenSkript = Join-Path $testPath 'haken.ps1'
+    $hakenLog = Join-Path $testPath 'haken.log'
     $globaleConfig = Join-Path $testPath 'gitconfig-global'
     [IO.File]::WriteAllText($globaleConfig, '')
     # Persönliche Git-Einstellungen (Editor, Signatur, autoStash …) dürfen das Ergebnis nicht beeinflussen.
@@ -618,8 +654,12 @@ try {
     $env:WT_SMOKE_ZAEHLER = $zaehlerDatei
     $env:WT_SMOKE_HAUPT = $haupt
     $env:WT_SMOKE_MARKE = $marke
+    $env:WT_SMOKE_NZAEHLER = $nZaehlerDatei
+    $env:WT_SMOKE_NMARKE = $nMarke
+    # WT_KEY, WT_WORKTREE und WT_HAUPTCHECKOUT setzt wt selbst; geerbte Werte verdeckten einen Fehler (Fälle 49, 50).
     foreach ($name in 'WT_SMOKE_BEWEGEN', 'WT_SMOKE_AENDERN', 'WT_SMOKE_LAEUFT', 'WT_SMOKE_HALTEN', 'WT_SMOKE_DAEMON',
-        'WT_SMOKE_ENDE', 'WT_SMOKE_KANARIE') {
+        'WT_SMOKE_ENDE', 'WT_SMOKE_KANARIE', 'WT_SMOKE_HAKEN', 'WT_SMOKE_HAKEN_ROT', 'WT_SMOKE_NBEWEGEN', 'WT_KEY',
+        'WT_WORKTREE', 'WT_HAUPTCHECKOUT') {
         [Environment]::SetEnvironmentVariable($name, $null)
     }
 
@@ -665,15 +705,25 @@ if ($env:WT_SMOKE_DAEMON) {
 $modus = $env:WT_SMOKE_BEWEGEN
 if ($modus -and -not (Test-Path -LiteralPath $env:WT_SMOKE_MARKE)) {
     [IO.File]::WriteAllText($env:WT_SMOKE_MARKE, $modus)
-    $datei = if ($modus -eq 'irrelevant') { 'docs/notizen/x.md' } else { 'src/b.txt' }
-    $voll = Join-Path $env:WT_SMOKE_HAUPT $datei
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $voll) | Out-Null
-    [IO.File]::WriteAllText($voll, "main bewegt sich ($modus, Lauf $lauf)`n")
-    git -C $env:WT_SMOKE_HAUPT add -- $datei
-    if ($LASTEXITCODE -ne 0) { Write-Output 'GATE-FEHLT: git add'; exit 5 }
-    git -C $env:WT_SMOKE_HAUPT commit -q -m "main bewegt sich ($modus)" -- $datei
+    $dateien = @(switch ($modus) {
+            'irrelevant' { 'docs/notizen/x.md' }
+            'nachpruefung' { 'docs/plan/x.md' }
+            'kaputt' { 'docs/plan/kaputt.md' }
+            'gemischt' { 'docs/plan/y.md'; 'src/g.txt' }
+            'konfig' { '.ai-sdlc/arbeitsbaeume.json' }
+            default { 'src/b.txt' }
+        })
+    foreach ($datei in $dateien) {
+        $voll = Join-Path $env:WT_SMOKE_HAUPT $datei
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $voll) | Out-Null
+        # die Konfiguration bleibt gültiges JSON (nur eine Leerzeile mehr)
+        if ($modus -eq 'konfig') { [IO.File]::AppendAllText($voll, "`n") } else { [IO.File]::WriteAllText($voll, "main bewegt sich ($modus, Lauf $lauf)`n") }
+        git -C $env:WT_SMOKE_HAUPT add -- $datei
+        if ($LASTEXITCODE -ne 0) { Write-Output 'GATE-FEHLT: git add'; exit 5 }
+    }
+    git -C $env:WT_SMOKE_HAUPT commit -q -m "main bewegt sich ($modus)" -- @dateien
     if ($LASTEXITCODE -ne 0) { Write-Output 'GATE-FEHLT: git commit'; exit 5 }
-    Write-Output "GATE: main bewegt ($datei)"
+    Write-Output "GATE: main bewegt ($($dateien -join ', '))"
 }
 if ($env:WT_SMOKE_ENDE) {
     # meldet das Ende des Gates (Startsignal fuer einen Schreiber des Tests)
@@ -706,7 +756,7 @@ if ($null -ne $strom) { $strom.Dispose() }
     Set-Datei $halterSkript ($halterInhalt -replace "`r`n", "`n")
     $schreiberInhalt = @'
 # Hilfsprozess fuer tests/wt-smoke.ps1: aendert Dateien im Hauptcheckout zu einem vom Test bestimmten Zeitpunkt.
-# NachGate: wartet auf einen neuen temporaeren Gate-Worktree (_gate-*) unter -Wurzel und auf sein Verschwinden,
+# NachGate: wartet auf einen neuen temporaeren Gate-Worktree (gate-p*, aeltere Staende _gate-*) unter -Wurzel und auf sein Verschwinden,
 #           schreibt dann sofort -Text in -Datei.
 # Flut:     legt ab dem Startsignal (Datei -Start) alle 4 ms eine neue Datei unter -Ordner an, bis -Stopp existiert.
 param([Parameter(Mandatory)][ValidateSet('NachGate', 'Flut')][string]$Modus, [Parameter(Mandatory)][string]$Bereit,
@@ -716,12 +766,13 @@ $ErrorActionPreference = 'Stop'
 $uhr = [Diagnostics.Stopwatch]::StartNew()
 function Test-Weiter { -not (Test-Path -LiteralPath $Stopp) -and $uhr.Elapsed.TotalSeconds -lt $MaxSekunden }
 if ($Modus -eq 'NachGate') {
-    $vorher = @(Get-ChildItem -LiteralPath $Wurzel -Directory -Filter '_gate-*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $gateMuster = '^(gate-p|_gate-)'
+    $vorher = @(Get-ChildItem -LiteralPath $Wurzel -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $gateMuster } | ForEach-Object { $_.Name })
     [IO.File]::WriteAllText($Bereit, [string]$PID)
     $gate = $null
     while (-not $gate -and (Test-Weiter)) {
-        $gate = @(Get-ChildItem -LiteralPath $Wurzel -Directory -Filter '_gate-*' -ErrorAction SilentlyContinue |
-                Where-Object { $vorher -notcontains $_.Name } | Select-Object -First 1)[0]
+        $gate = @(Get-ChildItem -LiteralPath $Wurzel -Directory -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -match $gateMuster -and $vorher -notcontains $_.Name } | Select-Object -First 1)[0]
         if (-not $gate) { Start-Sleep -Milliseconds 2 }
     }
     if (-not $gate) { [IO.File]::WriteAllText($Ergebnis, 'kein temporaerer Gate-Worktree gesehen'); exit 2 }
@@ -747,6 +798,48 @@ while ((Test-Weiter) -and $n -lt 5000) {
 exit 0
 '@
     Set-Datei $schreiberSkript ($schreiberInhalt -replace "`r`n", "`n")
+    # Leichte Nachprüfung (Projektwert nachpruefung): zählt ihre Läufe getrennt vom Gate, ist rot bei
+    # docs/plan/kaputt.md im Baum und kann main einmal bewegen (WT_SMOKE_NBEWEGEN: nachpruefung, irrelevant oder relevant).
+    $nachpruefungSkript = @'
+# Smoke-Nachpruefung fuer tests/wt-smoke.ps1
+$ErrorActionPreference = 'Stop'
+$zaehler = $env:WT_SMOKE_NZAEHLER
+if (-not $zaehler) { Write-Output 'NACHPRUEFUNG-FEHLT: WT_SMOKE_NZAEHLER'; exit 3 }
+$lauf = 1
+if (Test-Path -LiteralPath $zaehler) { $lauf = [int]([IO.File]::ReadAllText($zaehler).Trim()) + 1 }
+[IO.File]::WriteAllText($zaehler, [string]$lauf)
+Write-Output "NACHPRUEFUNG: Lauf $lauf in $PSScriptRoot"
+if (-not $env:WT_KEY -or -not $env:WT_WORKTREE -or -not $env:WT_HAUPTCHECKOUT) { Write-Output 'NACHPRUEFUNG-FEHLT: WT_*'; exit 4 }
+$modus = $env:WT_SMOKE_NBEWEGEN
+if ($modus -and -not (Test-Path -LiteralPath $env:WT_SMOKE_NMARKE)) {
+    [IO.File]::WriteAllText($env:WT_SMOKE_NMARKE, $modus)
+    $datei = switch ($modus) { 'nachpruefung' { 'docs/plan/n.md' } 'irrelevant' { 'docs/notizen/n.md' } default { 'src/n.txt' } }
+    $voll = Join-Path $env:WT_SMOKE_HAUPT $datei
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $voll) | Out-Null
+    [IO.File]::WriteAllText($voll, "main bewegt sich in der Nachpruefung ($modus, Lauf $lauf)`n")
+    git -C $env:WT_SMOKE_HAUPT add -- $datei
+    if ($LASTEXITCODE -ne 0) { Write-Output 'NACHPRUEFUNG-FEHLT: git add'; exit 5 }
+    git -C $env:WT_SMOKE_HAUPT commit -q -m "main bewegt sich in der Nachpruefung ($modus)" -- $datei
+    if ($LASTEXITCODE -ne 0) { Write-Output 'NACHPRUEFUNG-FEHLT: git commit'; exit 5 }
+    Write-Output "NACHPRUEFUNG: main bewegt ($datei)"
+}
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'docs/plan/kaputt.md')) { Write-Output 'NACHPRUEFUNG-ROT: docs/plan/kaputt.md'; exit 1 }
+Write-Output 'NACHPRUEFUNG: gruen'
+exit 0
+'@
+    $hakenInhalt = @'
+# Haken fuer tests/wt-smoke.ps1 (Projektwerte setup, gate, teardown): haengt Phase, WT_KEY, WT_WORKTREE,
+# WT_HAUPTCHECKOUT und Arbeitsverzeichnis an die Datei WT_SMOKE_HAKEN an; scheitert, wenn WT_SMOKE_HAKEN_ROT die Phase nennt.
+param([Parameter(Mandatory)][string]$Phase)
+$ErrorActionPreference = 'Stop'
+if (-not $env:WT_SMOKE_HAKEN) { exit 0 }
+$zeile = ($Phase, $env:WT_KEY, $env:WT_WORKTREE, $env:WT_HAUPTCHECKOUT, (Get-Location).Path) -join '|'
+[IO.File]::AppendAllText($env:WT_SMOKE_HAKEN, $zeile + "`n")
+if ($env:WT_SMOKE_HAKEN_ROT -ceq $Phase) { Write-Output "HAKEN-ROT: $Phase"; exit 1 }
+Write-Output "HAKEN: $Phase"
+exit 0
+'@
+    Set-Datei $hakenSkript ($hakenInhalt -replace "`r`n", "`n")
     New-Item -ItemType Directory -Path $haupt | Out-Null
     Get-GitZeilen $haupt @('init', '-q', '-b', 'main') | Out-Null
     Get-GitZeilen $haupt @('config', 'user.name', 'WT Smoke') | Out-Null
@@ -763,6 +856,7 @@ exit 0
     foreach ($rel in $pflichtDateien.Keys) { Set-Datei (Join-Path $haupt $rel) $pflichtDateien[$rel] }
     Set-Datei $konfigPfad $konfigText
     Set-Datei (Join-Path $haupt 'gate.ps1') ($gateSkript -replace "`r`n", "`n")
+    Set-Datei (Join-Path $haupt 'nachpruefung.ps1') ($nachpruefungSkript -replace "`r`n", "`n")
     Get-GitZeilen $haupt @('add', '-A') | Out-Null
     Get-GitZeilen $haupt @('commit', '-q', '-m', 'Start') | Out-Null
     foreach ($rel in @('.env.local', '.lokal/daten.txt', '.lokal/sub/tief.txt', '.claude/settings.local.json')) {
@@ -1159,7 +1253,7 @@ exit 0
     $rest = @(Get-Aenderungen $haupt)
     Assert-Bedingung (Test-Menge $rest @('?? ROT')) '20' "Unerwarteter Status im Hauptcheckout: $($rest -join ', ')" $r
     Assert-Bedingung (-not (Test-Path -LiteralPath $restGate)) '20' 'Der nicht registrierte Rest _gate-4242 unter worktreeRoot wurde nicht entfernt' $r
-    Assert-Bedingung (-not (Test-GateReste)) '20' 'Der temporäre _gate-Worktree wurde nicht entfernt' $r
+    Assert-Bedingung (-not (Test-GateReste)) '20' 'Der temporäre Gate-Worktree wurde nicht entfernt' $r
     [IO.File]::WriteAllText($cHaupt, "c 1`nc 2 fix 2`nc 3`n")
     $kopf = Get-Sha 'HEAD'
     $zaehler = Get-Zaehler
@@ -1169,7 +1263,7 @@ exit 0
     Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 1) '20' 'Gate lief nicht genau einmal' $r
     $rest = @(Get-Aenderungen $haupt)
     Assert-Bedingung (Test-Menge $rest @(' M src/c.txt', '?? ROT')) '20' "Unerwarteter Status im Hauptcheckout: $($rest -join ', ')" $r
-    Assert-Bedingung (-not (Test-GateReste)) '20' 'Der temporäre _gate-Worktree wurde nicht entfernt' $r
+    Assert-Bedingung (-not (Test-GateReste)) '20' 'Der temporäre Gate-Worktree wurde nicht entfernt' $r
     Remove-Item -LiteralPath $rotHaupt
     Get-GitZeilen $haupt @('checkout', '-q', '--', 'src/c.txt') | Out-Null
 
@@ -1260,7 +1354,7 @@ exit 0
     Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 1) '24' 'Gate lief nicht genau einmal' $r
     $rest = @(Get-Aenderungen $haupt)
     Assert-Bedingung (Test-Menge $rest @(' M src/c.txt')) '24' "Index steht nicht auf HEAD oder Status unerwartet: $($rest -join ', ')" $r
-    Assert-Bedingung (-not (Test-GateReste)) '24' 'Der temporäre _gate-Worktree wurde nicht entfernt' $r
+    Assert-Bedingung (-not (Test-GateReste)) '24' 'Der temporäre Gate-Worktree wurde nicht entfernt' $r
     Get-GitZeilen $haupt @('checkout', '-q', '--', 'src/c.txt') | Out-Null
 
     Write-Output 'Fall 25: Merge-Commit im Branch – integrate blockiert, Branch und main bleiben unverändert'
@@ -1729,7 +1823,7 @@ exit 0
     Write-Output 'Fall 40: commit -Gate – wird eine genannte Datei unmittelbar nach dem Gate geändert, committet wt die gegateten Bytes; die Änderung bleibt uncommittet'
     $gegatet40 = "c 1`nc 2 fix 40`nc 3`n"
     [IO.File]::WriteAllText($cHaupt, $gegatet40)
-    if (Test-GateReste) { throw 'Fall 40: Vorbereitung gescheitert – unter worktreeRoot liegt schon ein _gate-Ordner' }
+    if (Test-GateReste) { throw 'Fall 40: Vorbereitung gescheitert – unter worktreeRoot liegt schon ein Gate-Ordner' }
     # Der Schreiber wartet, bis der temporäre Gate-Worktree wieder verschwunden ist (Gate fertig), und schreibt sofort.
     $schreiber = Start-Schreiber -Modus NachGate -Werte @{ Wurzel = $wtWurzel; Datei = $cHaupt; Text = 'nach dem Gate geaendert' }
     $kopf = Get-Sha 'HEAD'
@@ -1747,7 +1841,7 @@ exit 0
     $rest = @(Get-Aenderungen $haupt)
     Assert-Bedingung (Test-Menge $rest @(' M src/c.txt')) '40' `
         "Index steht nicht auf HEAD (Rückwärts-Diff) oder Status unerwartet: $($rest -join ', ')" $r
-    Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 1 -and -not (Test-GateReste)) '40' 'Gate lief nicht genau einmal oder der _gate-Worktree blieb' $r
+    Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 1 -and -not (Test-GateReste)) '40' 'Gate lief nicht genau einmal oder der Gate-Worktree blieb' $r
     Get-GitZeilen $haupt @('checkout', '-q', '--', 'src/c.txt') | Out-Null
 
     Write-Output 'Fall 41: commit -Gate – Junctions im temporären und in verwaisten Gate-Worktrees werden entfernt, ohne ihren Zielen zu folgen'
@@ -1758,6 +1852,7 @@ exit 0
     $setup41 = 'if ($env:WT_SMOKE_KANARIE) { New-Item -ItemType Junction -Path node_modules -Target $env:WT_SMOKE_KANARIE | Out-Null; ' +
         '[IO.File]::WriteAllText($env:WT_SMOKE_KANARIE + ''.angelegt'', (Get-Location).Path) }'
     Set-KonfigCommit (New-KonfigText @{ setup = $setup41 }) 'Konfig: setup mit Junction'
+    # verwaister Worktree und Rest in der älteren Benennung _gate-<PID> (die aktuelle gate-p<PID> prüft Fall 50)
     $verwaist41 = Join-Path $wtWurzel '_gate-77777'
     Get-GitZeilen $haupt @('worktree', 'add', '-q', '--detach', $verwaist41, 'HEAD') | Out-Null
     New-Junction (Join-Path $verwaist41 'node_modules') $kanVerwaist.Pfad
@@ -1783,7 +1878,7 @@ exit 0
     Assert-Bedingung (Test-Kanarie $kanSetup) '41' 'Der Abbau des temporären Gate-Worktrees ist der Junction aus setup gefolgt' $r
     Assert-Bedingung (Test-Kanarie $kanVerwaist) '41' 'Das Aufräumen des verwaisten Gate-Worktrees _gate-77777 ist seiner Junction gefolgt' $r
     Assert-Bedingung (Test-Kanarie $kanRest) '41' 'Das Aufräumen des nicht registrierten Gate-Rests _gate-66666 ist seiner Junction gefolgt' $r
-    Assert-Bedingung (-not (Test-GateReste)) '41' 'Ein temporärer oder verwaister _gate-Worktree bzw. Gate-Rest blieb' $r
+    Assert-Bedingung (-not (Test-GateReste)) '41' 'Ein temporärer oder verwaister Gate-Worktree bzw. Gate-Rest blieb' $r
     Reset-Konfig 'Konfig: setup wieder leer'
     Assert-Bedingung (@(Get-Aenderungen $haupt).Count -eq 0) '41' 'Hauptcheckout ist nach dem Fall nicht sauber'
 
@@ -2032,6 +2127,408 @@ exit 0
             Rename-Item -LiteralPath $probe48 -NewName (Split-Path -Leaf $wt22)
         }
     }
+
+    # Fälle 49 und 50 rufen über die Projektwerte setup, gate und teardown haken.ps1 auf (außerhalb des Repos), das
+    # Phase, WT_KEY, WT_WORKTREE, WT_HAUPTCHECKOUT und Arbeitsverzeichnis protokolliert.
+    Write-Output 'Fall 49: setup, gate und teardown erhalten WT_KEY, WT_WORKTREE und WT_HAUPTCHECKOUT (start, integrate, finish); scheitert teardown, entfernt finish nichts'
+    $hakenKonfig = New-KonfigText @{
+        setup    = (Get-HakenBefehl 'setup')
+        gate     = "$(Get-HakenBefehl 'gate'); pwsh -NoProfile -File gate.ps1"
+        teardown = (Get-HakenBefehl 'teardown')
+    }
+    Set-KonfigCommit $hakenKonfig 'Konfig: Haken für setup, gate und teardown'
+    $wt49 = Join-Path $wtWurzel 'is-049'
+    $ablageHaupt = Join-Path $haupt '.gate-logs'
+    $env:WT_SMOKE_HAKEN = $hakenLog
+    try {
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $r = Invoke-Wt $haupt @('start', '-Key', 'IS-049', '-Slug', 'haken')
+        Assert-Wt $r 0 'OK' '49'
+        $z = @(Get-HakenZeilen)
+        Assert-Bedingung ($z.Count -eq 1 -and (Test-HakenZeile $z[0] 'setup' 'is-049' $wt49)) '49' `
+            "start: setup lief nicht genau einmal im Worktree mit WT_KEY=is-049, WT_WORKTREE und WT_HAUPTCHECKOUT ($(Format-HakenZeilen))" $r
+        Set-Datei (Join-Path $wt49 'src\haken49.txt') "haken 49`n"
+        New-GitCommit $wt49 'IS-049: Haken' @('src/haken49.txt') | Out-Null
+        # teardown läuft erst nach den Vorprüfungen von finish: nicht integriert → 12 ohne teardown
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $r = Invoke-Wt $haupt @('finish', '-Key', 'IS-049')
+        Assert-Wt $r 12 'BLOCKIERT' '49'
+        Assert-Bedingung (@(Get-HakenZeilen).Count -eq 0 -and (Test-Registriert $wt49) -and (Test-Zweig 'is-049-haken')) '49' `
+            "finish vor der Integration hat teardown gefahren oder Worktree bzw. Branch angetastet ($(Format-HakenZeilen))" $r
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $r = Invoke-Wt $haupt @('integrate', '-Key', 'IS-049')
+        Assert-Wt $r 0 'OK' '49'
+        $z = @(Get-HakenZeilen)
+        Assert-Bedingung ($z.Count -eq 1 -and (Test-HakenZeile $z[0] 'gate' 'is-049' $wt49)) '49' `
+            "integrate: das Gate lief nicht genau einmal im Worktree mit WT_KEY=is-049, WT_WORKTREE und WT_HAUPTCHECKOUT ($(Format-HakenZeilen))" $r
+        # unsauberer Worktree → 12 ohne teardown
+        $offen49 = Join-Path $wt49 'src\offen49.txt'
+        Set-Datei $offen49 "offen`n"
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $r = Invoke-Wt $haupt @('finish', '-Key', 'IS-049')
+        Remove-Item -LiteralPath $offen49
+        Assert-Wt $r 12 'BLOCKIERT' '49'
+        Assert-Bedingung (@(Get-HakenZeilen).Count -eq 0 -and (Test-Registriert $wt49)) '49' `
+            "finish mit unsauberem Worktree hat teardown gefahren oder den Worktree angetastet ($(Format-HakenZeilen))" $r
+        # teardown scheitert: nichts wird entfernt; sein Log liegt in der Gate-Ablage des Hauptcheckouts
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $logsVor = @(Get-ChildItem -LiteralPath $ablageHaupt -Filter 'wt-teardown-*.log' -File -ErrorAction SilentlyContinue).Count
+        $env:WT_SMOKE_HAKEN_ROT = 'teardown'
+        try {
+            $r = Invoke-Wt $haupt @('finish', '-Key', 'IS-049')
+        } finally {
+            $env:WT_SMOKE_HAKEN_ROT = $null
+        }
+        Assert-Wt $r 12 'BLOCKIERT' '49'
+        Assert-Bedingung ($r.WtZeile -match 'teardown') '49' 'Die Meldung nennt den gescheiterten teardown nicht' $r
+        Assert-Bedingung ((Test-Path -LiteralPath (Join-Path $wt49 '.git')) -and (Test-Registriert $wt49) -and (Test-Zweig 'is-049-haken')) '49' `
+            'finish hat trotz gescheitertem teardown Worktree, Registrierung oder Branch entfernt' $r
+        $z = @(Get-HakenZeilen)
+        Assert-Bedingung ($z.Count -eq 1 -and (Test-HakenZeile $z[0] 'teardown' 'is-049' $wt49)) '49' `
+            "finish: teardown lief nicht genau einmal im Worktree mit WT_KEY=is-049, WT_WORKTREE und WT_HAUPTCHECKOUT ($(Format-HakenZeilen))" $r
+        Assert-Bedingung (@(Get-ChildItem -LiteralPath $ablageHaupt -Filter 'wt-teardown-*.log' -File -ErrorAction SilentlyContinue).Count -eq $logsVor + 1) '49' `
+            'Das Log des teardown fehlt in der Gate-Ablage des Hauptcheckouts' $r
+        # erneuter Aufruf: teardown läuft im noch vorhandenen Worktree, danach wird entfernt
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $r = Invoke-Wt $haupt @('finish', '-Key', 'IS-049')
+        Assert-Wt $r 0 'OK' '49'
+        $z = @(Get-HakenZeilen)
+        Assert-Bedingung ($z.Count -eq 1 -and (Test-HakenZeile $z[0] 'teardown' 'is-049' $wt49)) '49' `
+            "finish: teardown lief nicht genau einmal vor dem Entfernen ($(Format-HakenZeilen))" $r
+        Assert-Bedingung (-not (Test-Path -LiteralPath $wt49) -and -not (Test-Registriert $wt49) -and -not (Test-Zweig 'is-049-haken')) '49' `
+            'finish hat Worktree, Registrierung oder Branch nicht entfernt' $r
+    } finally {
+        $env:WT_SMOKE_HAKEN = $null
+        $env:WT_SMOKE_HAKEN_ROT = $null
+    }
+    Assert-Bedingung (@(Get-Aenderungen $haupt).Count -eq 0) '49' 'Hauptcheckout ist nach dem Fall nicht sauber'
+
+    Write-Output 'Fall 50: commit -Gate – setup, gate und teardown im temporären Worktree gate-p<PID>; verwaiste gate-p-Worktrees und Reste erhalten teardown; scheitert teardown, gilt das Gate (WARNUNG); scheitert setup, läuft teardown trotzdem'
+    if (Test-GateReste) { throw 'Fall 50: Vorbereitung gescheitert – unter worktreeRoot liegt schon ein Gate-Ordner' }
+    $verwaist50 = Join-Path $wtWurzel 'gate-p55555'
+    Get-GitZeilen $haupt @('worktree', 'add', '-q', '--detach', $verwaist50, 'HEAD') | Out-Null
+    $rest50 = Join-Path $wtWurzel 'gate-p44444'
+    Set-Datei (Join-Path $rest50 'rest.txt') "rest`n"
+    $env:WT_SMOKE_HAKEN = $hakenLog
+    try {
+        # (1) Reihenfolge: verwaister Worktree, nicht registrierter Rest, dann setup, gate und teardown im temporären Worktree
+        [IO.File]::WriteAllText($cHaupt, "c 1`nc 2 fix 50`nc 3`n")
+        $kopf = Get-Sha 'HEAD'
+        $zaehler = Get-Zaehler
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $r = Invoke-Wt $haupt @('commit', '-Nachricht', 'Fix: Gate mit Haken', '-Gate', 'src/c.txt')
+        Assert-Wt $r 0 'OK' '50'
+        Assert-Bedingung ((Get-Sha 'HEAD~1') -eq $kopf -and (Test-Menge @(Get-CommitDateien $haupt) @('src/c.txt')) -and
+            (Get-Zaehler) -eq $zaehler + 1) '50' 'Es entstand nicht genau ein Commit mit src/c.txt oder das Gate lief nicht genau einmal' $r
+        $z = @(Get-HakenZeilen)
+        Assert-Bedingung ($z.Count -eq 5 -and (Test-HakenZeile $z[0] 'teardown' 'gate-p55555' $verwaist50) -and
+            (Test-HakenZeile $z[1] 'teardown' 'gate-p44444' $rest50)) '50' `
+            "teardown lief nicht je einmal im verwaisten Gate-Worktree und im Gate-Rest, vor dem eigenen Gate ($(Format-HakenZeilen))" $r
+        $tmpKey = $z[2].Key
+        $tmp50 = Join-Path $wtWurzel $tmpKey
+        Assert-Bedingung ($tmpKey -cmatch '^gate-p\d+$' -and $tmpKey -cne 'gate-p55555' -and $tmpKey -cne 'gate-p44444' -and
+            (Test-HakenZeile $z[2] 'setup' $tmpKey $tmp50) -and (Test-HakenZeile $z[3] 'gate' $tmpKey $tmp50) -and
+            (Test-HakenZeile $z[4] 'teardown' $tmpKey $tmp50)) '50' `
+            "setup, gate und teardown liefen nicht nacheinander im temporären Worktree gate-p<PID> mit passenden WT_* ($(Format-HakenZeilen))" $r
+        Assert-Bedingung (-not (Test-GateReste) -and -not (Test-Registriert $verwaist50)) '50' 'Ein temporärer oder verwaister Gate-Worktree bzw. Gate-Rest blieb' $r
+        # (2) teardown scheitert: das grüne Gate gilt, Commit mit WARNUNG; verwaister und temporärer Worktree werden
+        # trotzdem abgebaut
+        $verwaist50b = Join-Path $wtWurzel 'gate-p55556'
+        Get-GitZeilen $haupt @('worktree', 'add', '-q', '--detach', $verwaist50b, 'HEAD') | Out-Null
+        [IO.File]::WriteAllText($cHaupt, "c 1`nc 2 fix 50b`nc 3`n")
+        $kopf = Get-Sha 'HEAD'
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $env:WT_SMOKE_HAKEN_ROT = 'teardown'
+        try {
+            $r = Invoke-Wt $haupt @('commit', '-Nachricht', 'Fix: Gate mit scheiterndem teardown', '-Gate', 'src/c.txt')
+        } finally {
+            $env:WT_SMOKE_HAKEN_ROT = $null
+        }
+        Assert-Wt $r 0 'OK' '50'
+        Assert-Bedingung ((Get-Sha 'HEAD~1') -eq $kopf -and (Test-Menge @(Get-CommitDateien $haupt) @('src/c.txt'))) '50' `
+            'Trotz grünem Gate und gescheitertem teardown entstand nicht genau ein Commit mit src/c.txt' $r
+        Assert-Bedingung ((Test-Zeile $r @('WARNUNG', 'gate-p55556: teardown')) -and (Test-Zeile $r @('WARNUNG', 'Gate-Worktree: teardown'))) '50' `
+            'Keine WARNUNG zum gescheiterten teardown im verwaisten bzw. im temporären Gate-Worktree' $r
+        $z = @(Get-HakenZeilen)
+        Assert-Bedingung ($z.Count -eq 4 -and (Test-HakenZeile $z[0] 'teardown' 'gate-p55556' $verwaist50b) -and $z[3].Phase -ceq 'teardown' -and
+            -not (Test-GateReste) -and -not (Test-Registriert $verwaist50b)) '50' `
+            "teardown lief nicht oder ein verwaister bzw. der temporäre Gate-Worktree blieb ($(Format-HakenZeilen))" $r
+        # (3) setup scheitert: BLOCKIERT ohne Gate und Commit; teardown räumt trotzdem auf
+        [IO.File]::WriteAllText($cHaupt, "c 1`nc 2 fix 50c`nc 3`n")
+        $kopf = Get-Sha 'HEAD'
+        $zaehler = Get-Zaehler
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $env:WT_SMOKE_HAKEN_ROT = 'setup'
+        try {
+            $r = Invoke-Wt $haupt @('commit', '-Nachricht', 'Fix: Gate mit scheiterndem setup', '-Gate', 'src/c.txt')
+        } finally {
+            $env:WT_SMOKE_HAKEN_ROT = $null
+        }
+        Assert-Wt $r 12 'BLOCKIERT' '50'
+        Assert-Bedingung ($r.WtZeile -match 'Setup' -and $r.WtZeile -notmatch 'Worktree bleibt') '50' `
+            'Die Meldung nennt das gescheiterte setup nicht oder behauptet, der temporäre Worktree bleibe' $r
+        Assert-Bedingung ((Get-Sha 'HEAD') -eq $kopf -and (Get-Zaehler) -eq $zaehler -and (Read-Text $cHaupt) -ceq "c 1`nc 2 fix 50c`nc 3`n") '50' `
+            'Trotz gescheitertem setup lief das Gate, entstand ein Commit oder wurde die Arbeitskopie verändert' $r
+        $z = @(Get-HakenZeilen)
+        Assert-Bedingung ($z.Count -eq 2 -and $z[0].Phase -ceq 'setup' -and
+            (Test-HakenZeile $z[1] 'teardown' $z[0].Key (Join-Path $wtWurzel $z[0].Key)) -and -not (Test-GateReste)) '50' `
+            "Nach gescheitertem setup lief teardown nicht im temporären Worktree oder dieser blieb ($(Format-HakenZeilen))" $r
+        # (4) nichts zu committen: ohne setup kein teardown (14)
+        Get-GitZeilen $haupt @('checkout', '-q', '--', 'src/c.txt') | Out-Null
+        $kopf = Get-Sha 'HEAD'
+        $zaehler = Get-Zaehler
+        Remove-Item -LiteralPath $hakenLog -ErrorAction SilentlyContinue
+        $r = Invoke-Wt $haupt @('commit', '-Nachricht', 'Fix: nichts', '-Gate', 'src/c.txt')
+        Assert-Wt $r 14 'NICHTS' '50'
+        Assert-Bedingung ((Get-Sha 'HEAD') -eq $kopf -and (Get-Zaehler) -eq $zaehler -and @(Get-HakenZeilen).Count -eq 0 -and -not (Test-GateReste)) '50' `
+            "Ohne Änderung liefen Haken oder Gate, entstand ein Commit oder blieb der temporäre Gate-Worktree ($(Format-HakenZeilen))" $r
+    } finally {
+        $env:WT_SMOKE_HAKEN = $null
+        $env:WT_SMOKE_HAKEN_ROT = $null
+    }
+    Get-GitZeilen $haupt @('checkout', '-q', '--', 'src/c.txt') | Out-Null
+    Reset-Konfig 'Konfig: Haken wieder leer'
+    Assert-Bedingung (@(Get-Aenderungen $haupt).Count -eq 0) '50' 'Hauptcheckout ist nach dem Fall nicht sauber'
+
+    Write-Output 'Fall 51: Projektwert teardown muss eine Zeichenkette sein'
+    Set-KonfigCommit (New-KonfigText @{ teardown = @('docker', 'compose') }) 'Konfig: teardown als Liste'
+    $anzahl = @(Get-WorktreeEintraege).Count
+    try {
+        $r = Invoke-Wt $haupt @('start', '-Key', 'IS-051', '-Slug', 'teardown')
+        Assert-Wt $r 1 'FEHLER' '51'
+        Assert-Bedingung ($r.WtZeile -match 'teardown') '51' 'Die Meldung nennt den Projektwert teardown nicht' $r
+        Assert-Bedingung (@(Get-WorktreeEintraege).Count -eq $anzahl -and -not (Test-Zweig 'is-051-teardown')) '51' `
+            'start hat trotz ungültigem teardown einen Worktree oder Branch angelegt' $r
+    } finally {
+        Reset-Konfig 'Konfig: teardown wieder Standard'
+    }
+    Assert-Bedingung (@(Get-Aenderungen $haupt).Count -eq 0) '51' 'Hauptcheckout ist nach dem Fall nicht sauber'
+
+    Write-Output 'Fall 52: integrate – main bewegt sich während des Gates nur in nachpruefungPfade: leichte Nachprüfung statt zweitem Gate-Lauf, abgeleiteter Nachweis mit beiden Logs'
+    $nBefehl = 'pwsh -NoProfile -File nachpruefung.ps1'
+    $nKonfig = New-KonfigText @{ nachpruefung = $nBefehl; nachpruefungPfade = @('docs/plan/') }
+    Set-KonfigCommit $nKonfig 'Konfig: leichte Nachprüfung für docs/plan/'
+    $wt52 = Join-Path $wtWurzel 'is-052'
+    $r = Invoke-Wt $haupt @('start', '-Key', 'IS-052', '-Slug', 'leicht')
+    Assert-Wt $r 0 'OK' '52'
+    Set-Datei (Join-Path $wt52 'src\n52.txt') "n 52`n"
+    New-GitCommit $wt52 'IS-052: Einheit 1' @('src/n52.txt') | Out-Null
+    Remove-Item -LiteralPath $marke -ErrorAction SilentlyContinue
+    $zaehler = Get-Zaehler
+    $nZaehler = Get-NZaehler
+    $env:WT_SMOKE_BEWEGEN = 'nachpruefung'
+    try {
+        $r = Invoke-Wt $haupt @('integrate', '-Key', 'IS-052')
+    } finally {
+        $env:WT_SMOKE_BEWEGEN = $null
+    }
+    Assert-Wt $r 0 'OK' '52'
+    Assert-Bedingung ((Test-Path -LiteralPath $marke) -and (Test-Objekt 'main:docs/plan/x.md')) '52' `
+        'Das Gate hat main nicht bewegt; der Fall prüft so nichts' $r
+    Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 1 -and (Get-NZaehler) -eq $nZaehler + 1) '52' `
+        "Gate lief $((Get-Zaehler) - $zaehler)-mal, Nachprüfung $((Get-NZaehler) - $nZaehler)-mal statt je einmal" $r
+    Assert-Bedingung ((Get-Sha 'main') -eq (Get-Sha 'is-052-leicht') -and (Test-Objekt 'main:src/n52.txt')) '52' `
+        'main steht nicht auf dem rebasten Branch-Tip' $r
+    $nachweis = Get-Nachweis (Get-Sha 'main^{tree}') '52'
+    Assert-Bedingung ($nachweis -and $nachweis.abgeleitetVon -and $nachweis.log -and $nachweis.nachpruefung -and
+        $nachweis.log -ne $nachweis.nachpruefung -and (Test-Path -LiteralPath $nachweis.nachpruefung -PathType Leaf)) '52' `
+        'Der abgeleitete Nachweis nennt nicht abgeleitetVon, das Log der Kette und ein vorhandenes Log der Nachprüfung' $r
+    $ursprung = Get-Nachweis $nachweis.abgeleitetVon '52'
+    Assert-Bedingung ($ursprung -and -not $ursprung.abgeleitetVon -and $ursprung.log -eq $nachweis.log) '52' `
+        'abgeleitetVon zeigt nicht auf den voll gegateten Tree mit demselben Ketten-Log' $r
+    Assert-Bedingung (Test-Zeile $r @('leichte Nachprüfung statt Neulauf')) '52' 'Die Ausgabe nennt die leichte Nachprüfung nicht' $r
+    # Kette: main bewegt sich auch während der Nachprüfung in docs/plan/ → zweite Nachprüfung, abgeleitet vom abgeleiteten Tree.
+    # Braucht genau drei Integrationsversuche (Standard integrationsVersuche = 3): Gate, Nachprüfung, Nachprüfung.
+    Set-Datei (Join-Path $wt52 'src\n52b.txt') "n 52b`n"
+    New-GitCommit $wt52 'IS-052: Einheit 1b' @('src/n52b.txt') | Out-Null
+    Remove-Item -LiteralPath $marke, $nMarke -ErrorAction SilentlyContinue
+    $zaehler = Get-Zaehler
+    $nZaehler = Get-NZaehler
+    $env:WT_SMOKE_BEWEGEN = 'nachpruefung'
+    $env:WT_SMOKE_NBEWEGEN = 'nachpruefung'
+    try {
+        $r = Invoke-Wt $haupt @('integrate', '-Key', 'IS-052')
+    } finally {
+        $env:WT_SMOKE_BEWEGEN = $null
+        $env:WT_SMOKE_NBEWEGEN = $null
+    }
+    Assert-Wt $r 0 'OK' '52'
+    Assert-Bedingung ((Test-Path -LiteralPath $nMarke) -and (Test-Objekt 'main:docs/plan/n.md')) '52' `
+        'Die Nachprüfung hat main nicht bewegt; die Kette wird so nicht geprüft' $r
+    Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 1 -and (Get-NZaehler) -eq $nZaehler + 2) '52' `
+        "Kette: Gate lief $((Get-Zaehler) - $zaehler)-mal statt einmal, Nachprüfung $((Get-NZaehler) - $nZaehler)-mal statt zweimal" $r
+    Assert-Bedingung ((Get-Sha 'main') -eq (Get-Sha 'is-052-leicht') -and (Test-Objekt 'main:src/n52b.txt')) '52' `
+        'main steht nicht auf dem rebasten Branch-Tip' $r
+    $nachweis = Get-Nachweis (Get-Sha 'main^{tree}') '52'
+    $mitte = if ($nachweis) { Get-Nachweis $nachweis.abgeleitetVon '52' } else { $null }
+    $ursprung = if ($mitte) { Get-Nachweis $mitte.abgeleitetVon '52' } else { $null }
+    Assert-Bedingung ($nachweis.nachpruefung -and $mitte.nachpruefung -and $ursprung -and -not $ursprung.abgeleitetVon -and
+        $nachweis.log -eq $ursprung.log) '52' 'Die Kette der Nachweise führt nicht über einen abgeleiteten zum voll gegateten Tree' $r
+
+    Write-Output 'Fall 53: integrate – leichte Nachprüfung rot (main bricht einen Doku-Leser): ROT ohne zweiten Gate-Lauf; nach dem Fix auf main gilt der alte Nachweis'
+    Set-Datei (Join-Path $wt52 'src\n53.txt') "n 53`n"
+    New-GitCommit $wt52 'IS-052: Einheit 2' @('src/n53.txt') | Out-Null
+    Remove-Item -LiteralPath $marke -ErrorAction SilentlyContinue
+    $zaehler = Get-Zaehler
+    $nZaehler = Get-NZaehler
+    $env:WT_SMOKE_BEWEGEN = 'kaputt'
+    try {
+        $r = Invoke-Wt $haupt @('integrate', '-Key', 'IS-052')
+    } finally {
+        $env:WT_SMOKE_BEWEGEN = $null
+    }
+    Assert-Wt $r 11 'ROT' '53'
+    Assert-Bedingung ($r.WtZeile -match 'Nachprüfung rot') '53' 'Die Meldung nennt die rote Nachprüfung nicht' $r
+    Assert-Bedingung ((Test-Objekt 'main:docs/plan/kaputt.md') -and -not (Test-Objekt 'main:src/n53.txt')) '53' `
+        'Das Gate hat main nicht bewegt, oder der Branch kam trotz roter Nachprüfung nach main' $r
+    Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 1 -and (Get-NZaehler) -eq $nZaehler + 1) '53' `
+        "Gate lief $((Get-Zaehler) - $zaehler)-mal, Nachprüfung $((Get-NZaehler) - $nZaehler)-mal statt je einmal" $r
+    # Fix auf main nimmt den Doku-Commit zurück: der rebaste Tree ist wieder der gegatete
+    Get-GitZeilen $haupt @('rm', '-q', '--', 'docs/plan/kaputt.md') | Out-Null
+    Get-GitZeilen $haupt @('commit', '-q', '-m', 'Fix: docs/plan/kaputt.md entfernt', '--', 'docs/plan/kaputt.md') | Out-Null
+    $zaehler = Get-Zaehler
+    $nZaehler = Get-NZaehler
+    $r = Invoke-Wt $haupt @('integrate', '-Key', 'IS-052')
+    Assert-Wt $r 0 'OK' '53'
+    Assert-Bedingung ((Get-Zaehler) -eq $zaehler -and (Get-NZaehler) -eq $nZaehler) '53' `
+        'Nach dem Fix lief erneut Gate oder Nachprüfung, obwohl für den Tree ein Nachweis vorliegt' $r
+    Assert-Bedingung ((Get-Sha 'main') -eq (Get-Sha 'is-052-leicht') -and (Test-Objekt 'main:src/n53.txt')) '53' `
+        'main steht nicht auf dem rebasten Branch-Tip' $r
+
+    Write-Output 'Fall 54: integrate – bewegt sich main auch außerhalb von nachpruefungPfade oder an der Konfiguration (selbst wenn sie dort steht), läuft das Gate erneut'
+    Set-Datei (Join-Path $wt52 'src\n54a.txt') "n 54a`n"
+    New-GitCommit $wt52 'IS-052: Einheit 3' @('src/n54a.txt') | Out-Null
+    Remove-Item -LiteralPath $marke -ErrorAction SilentlyContinue
+    $zaehler = Get-Zaehler
+    $nZaehler = Get-NZaehler
+    $env:WT_SMOKE_BEWEGEN = 'gemischt'
+    try {
+        $r = Invoke-Wt $haupt @('integrate', '-Key', 'IS-052')
+    } finally {
+        $env:WT_SMOKE_BEWEGEN = $null
+    }
+    Assert-Wt $r 0 'OK' '54'
+    Assert-Bedingung ((Test-Objekt 'main:docs/plan/y.md') -and (Test-Objekt 'main:src/g.txt')) '54' `
+        'Das Gate hat main nicht bewegt; der Fall prüft so nichts' $r
+    Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 2 -and (Get-NZaehler) -eq $nZaehler) '54' `
+        "gemischt: Gate lief $((Get-Zaehler) - $zaehler)-mal statt zweimal, Nachprüfung $((Get-NZaehler) - $nZaehler)-mal statt nie" $r
+    $nachweis = Get-Nachweis (Get-Sha 'main^{tree}') '54'
+    Assert-Bedingung ($nachweis -and -not $nachweis.abgeleitetVon -and -not $nachweis.nachpruefung) '54' `
+        'Für den integrierten Tree fehlt ein echter, nicht abgeleiteter Gate-Nachweis' $r
+    Set-KonfigCommit (New-KonfigText @{ nachpruefung = $nBefehl; nachpruefungPfade = @('docs/plan/', '.ai-sdlc/') }) `
+        'Konfig: .ai-sdlc/ in nachpruefungPfade'
+    Set-Datei (Join-Path $wt52 'src\n54b.txt') "n 54b`n"
+    New-GitCommit $wt52 'IS-052: Einheit 4' @('src/n54b.txt') | Out-Null
+    Remove-Item -LiteralPath $marke -ErrorAction SilentlyContinue
+    $zaehler = Get-Zaehler
+    $nZaehler = Get-NZaehler
+    $env:WT_SMOKE_BEWEGEN = 'konfig'
+    try {
+        $r = Invoke-Wt $haupt @('integrate', '-Key', 'IS-052')
+    } finally {
+        $env:WT_SMOKE_BEWEGEN = $null
+    }
+    Assert-Wt $r 0 'OK' '54'
+    Assert-Bedingung ((Get-Sha 'main') -eq (Get-Sha 'is-052-leicht') -and (Test-Objekt 'main:src/n54b.txt')) '54' `
+        'main steht nicht auf dem rebasten Branch-Tip' $r
+    Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 2 -and (Get-NZaehler) -eq $nZaehler) '54' `
+        "Konfiguration: Gate lief $((Get-Zaehler) - $zaehler)-mal statt zweimal, Nachprüfung $((Get-NZaehler) - $nZaehler)-mal statt nie" $r
+
+    Write-Output 'Fall 55: commit -Gate – leichte Nachprüfung nach Bewegung nur in nachpruefungPfade, auch mehrfach; relevante Bewegung danach oder eine geänderte genannte Datei erzwingen das Gate; rote Nachprüfung committet nichts'
+    Set-KonfigCommit $nKonfig 'Konfig: leichte Nachprüfung nur für docs/plan/'
+    $faelle55 = @(
+        @{ Teil = 'a'; Bewegen = 'nachpruefung'; NBewegen = $null; Aendern = $null; Gate = 1; Nach = 1; Code = 0 }
+        @{ Teil = 'b'; Bewegen = 'nachpruefung'; NBewegen = 'nachpruefung'; Aendern = $null; Gate = 1; Nach = 2; Code = 0 }
+        @{ Teil = 'c'; Bewegen = 'nachpruefung'; NBewegen = 'relevant'; Aendern = $null; Gate = 2; Nach = 1; Code = 0 }
+        @{ Teil = 'd'; Bewegen = 'nachpruefung'; NBewegen = $null; Aendern = 'src/c.txt'; Gate = 2; Nach = 0; Code = 0 }
+        @{ Teil = 'e'; Bewegen = 'kaputt'; NBewegen = $null; Aendern = $null; Gate = 1; Nach = 1; Code = 11 }
+        @{ Teil = 'f'; Bewegen = 'nachpruefung'; NBewegen = 'irrelevant'; Aendern = $null; Gate = 1; Nach = 1; Code = 0 }
+    )
+    foreach ($t in $faelle55) {
+        $fall = "55$($t.Teil)"
+        $inhalt = "c 1`nc 2 fix $fall`nc 3`n"
+        [IO.File]::WriteAllText($cHaupt, $inhalt)
+        Remove-Item -LiteralPath $marke, $nMarke -ErrorAction SilentlyContinue
+        $kopf = Get-Sha 'HEAD'
+        $zaehler = Get-Zaehler
+        $nZaehler = Get-NZaehler
+        $env:WT_SMOKE_BEWEGEN = $t.Bewegen
+        $env:WT_SMOKE_NBEWEGEN = $t.NBewegen
+        $env:WT_SMOKE_AENDERN = $t.Aendern
+        try {
+            $r = Invoke-Wt $haupt @('commit', '-Nachricht', "Fix: c.txt $fall", '-Gate', 'src/c.txt')
+        } finally {
+            $env:WT_SMOKE_BEWEGEN = $null
+            $env:WT_SMOKE_NBEWEGEN = $null
+            $env:WT_SMOKE_AENDERN = $null
+        }
+        Assert-Bedingung ((Get-Zaehler) -eq $zaehler + $t.Gate -and (Get-NZaehler) -eq $nZaehler + $t.Nach) $fall `
+            "Gate lief $((Get-Zaehler) - $zaehler)-mal statt $($t.Gate)-mal, Nachprüfung $((Get-NZaehler) - $nZaehler)-mal statt $($t.Nach)-mal" $r
+        Assert-Bedingung (-not (Test-GateReste)) $fall 'Ein temporärer Gate-Worktree wurde nicht entfernt' $r
+        if ($t.Code -eq 0) {
+            Assert-Wt $r 0 'OK' $fall
+            $soll = if ($t.Aendern) { "waehrend des Gates geaendert`n" } else { $inhalt }
+            Assert-Bedingung ((Test-Menge @(Get-CommitDateien $haupt) @('src/c.txt')) -and (Get-GitBlob $haupt 'HEAD:src/c.txt') -ceq $soll) $fall `
+                'Der Commit enthält nicht genau src/c.txt mit dem zuletzt gegateten Inhalt' $r
+            Assert-Bedingung ((Test-Vorfahr $kopf 'HEAD~1') -and (Get-Sha 'HEAD~1') -ne $kopf) $fall `
+                'Der Commit liegt nicht auf dem bewegten HEAD' $r
+            Assert-Bedingung (@(Get-Aenderungen $haupt).Count -eq 0) $fall "Hauptcheckout nicht sauber: $(@(Get-Aenderungen $haupt) -join ', ')" $r
+        } else {
+            Assert-Wt $r 11 'ROT' $fall
+            Assert-Bedingung ($r.WtZeile -match 'Nachprüfung rot') $fall 'Die Meldung nennt die rote Nachprüfung nicht' $r
+            Assert-Bedingung ((Get-GitWert $haupt @('log', '-1', '--format=%s', 'HEAD')) -ceq 'main bewegt sich (kaputt)' -and
+                (Get-Sha 'HEAD~1') -eq $kopf -and (Read-Text $cHaupt) -ceq $inhalt) $fall `
+                'Trotz roter Nachprüfung entstand ein Commit, oder die Arbeitskopie von src/c.txt wurde verändert' $r
+            Get-GitZeilen $haupt @('rm', '-q', '--', 'docs/plan/kaputt.md') | Out-Null
+            Get-GitZeilen $haupt @('commit', '-q', '-m', 'Fix: docs/plan/kaputt.md entfernt', '--', 'docs/plan/kaputt.md') | Out-Null
+            Get-GitZeilen $haupt @('checkout', '-q', '--', 'src/c.txt') | Out-Null
+        }
+    }
+    # g) gelöschte genannte Datei über den leichten Pfad
+    $weg = Join-Path $haupt 'src\weg55.txt'
+    Set-Datei $weg "weg 55`n"
+    Get-GitZeilen $haupt @('add', '--', 'src/weg55.txt') | Out-Null
+    Get-GitZeilen $haupt @('commit', '-q', '-m', 'Vorbereitung: src/weg55.txt', '--', 'src/weg55.txt') | Out-Null
+    Remove-Item -LiteralPath $weg
+    Remove-Item -LiteralPath $marke, $nMarke -ErrorAction SilentlyContinue
+    $kopf = Get-Sha 'HEAD'
+    $zaehler = Get-Zaehler
+    $nZaehler = Get-NZaehler
+    $env:WT_SMOKE_BEWEGEN = 'nachpruefung'
+    try {
+        $r = Invoke-Wt $haupt @('commit', '-Nachricht', 'Fix: weg55 entfernt', '-Gate', 'src/weg55.txt')
+    } finally {
+        $env:WT_SMOKE_BEWEGEN = $null
+    }
+    Assert-Wt $r 0 'OK' '55g'
+    Assert-Bedingung ((Get-Zaehler) -eq $zaehler + 1 -and (Get-NZaehler) -eq $nZaehler + 1) '55g' `
+        "Gate lief $((Get-Zaehler) - $zaehler)-mal, Nachprüfung $((Get-NZaehler) - $nZaehler)-mal statt je einmal" $r
+    Assert-Bedingung ((Test-Menge @(Get-CommitStatus $haupt) @('D src/weg55.txt')) -and (Test-Vorfahr $kopf 'HEAD~1') -and
+        (Get-Sha 'HEAD~1') -ne $kopf) '55g' 'Der Commit löscht nicht genau src/weg55.txt auf dem bewegten HEAD' $r
+    Assert-Bedingung (@(Get-Aenderungen $haupt).Count -eq 0 -and -not (Test-GateReste)) '55g' 'Hauptcheckout nicht sauber oder Gate-Reste' $r
+    Reset-Konfig 'Konfig: ohne leichte Nachprüfung'
+    Assert-Bedingung (@(Get-Aenderungen $haupt).Count -eq 0) '55' 'Hauptcheckout ist nach dem Fall nicht sauber'
+
+    Write-Output 'Fall 56: Projektwerte nachpruefung und nachpruefungPfade – Pfade ohne Befehl, Muster und falsche Typen werden beim Laden abgelehnt'
+    $faelle56 = @(
+        @{ Werte = @{ nachpruefungPfade = @('docs/plan/') }; Name = 'nachpruefung' }
+        @{ Werte = @{ nachpruefung = $nBefehl; nachpruefungPfade = @('docs/*.md') }; Name = 'nachpruefungPfade' }
+        @{ Werte = @{ nachpruefung = @('pwsh', 'nachpruefung.ps1') }; Name = 'nachpruefung' }
+    )
+    foreach ($t in $faelle56) {
+        Set-KonfigCommit (New-KonfigText $t.Werte) "Konfig: ungültig ($($t.Name))"
+        $anzahl = @(Get-WorktreeEintraege).Count
+        try {
+            $r = Invoke-Wt $haupt @('start', '-Key', 'IS-056', '-Slug', 'konfig')
+            Assert-Wt $r 1 'FEHLER' '56'
+            Assert-Bedingung ($r.WtZeile -match "'$($t.Name)'") '56' "Die Meldung nennt den Projektwert '$($t.Name)' nicht" $r
+            Assert-Bedingung (@(Get-WorktreeEintraege).Count -eq $anzahl -and -not (Test-Zweig 'is-056-konfig')) '56' `
+                'start hat trotz ungültiger Projektwerte einen Worktree oder Branch angelegt' $r
+        } finally {
+            Reset-Konfig 'Konfig: wieder Standard'
+        }
+    }
+    Assert-Bedingung (@(Get-Aenderungen $haupt).Count -eq 0) '56' 'Hauptcheckout ist nach dem Fall nicht sauber'
 
     if ((Get-Zweig $haupt) -cne 'main' -or @(Get-Aenderungen $haupt).Count -ne 0) {
         throw 'Abschluss: Hauptcheckout steht am Ende nicht sauber auf main'

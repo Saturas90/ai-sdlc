@@ -19,16 +19,38 @@ WARNUNG) und als Reparatur `wt commit` genau dieser Datei im Hauptcheckout; alle
 Integrationen lesen die Werte nach Erhalt der Sperre neu. U. a. `hauptbranch` (Standard `main`), `worktreeRoot`
 (Standard `.claude/worktrees`, im Hauptcheckout ignoriert, möglichst per versionierter `.gitignore`; unterhalb
 der Repo-Wurzel ohne Junction oder Symlink im Pfad, sonst 1), `gate` (volle Kette; fehlt es, verweigert
-`integrate`; `""` = bewusst keine), `schnelleGates` (für Umsetzung und Fixes), `nurAufMain` (Standard
-`projektplan.md`; die Konfigurationsdatei gehört immer dazu), `gateIrrelevant` (Standard leer),
+`integrate`; `""` = bewusst keine), `setup` und `teardown` (Standard leer, siehe unten), `schnelleGates`
+(für Umsetzung und Fixes), `nurAufMain` (Standard `projektplan.md`; die Konfigurationsdatei gehört immer
+dazu), `gateIrrelevant` (Standard leer), `nachpruefung` und `nachpruefungPfade` (Standard leer; leichte
+Nachprüfung, siehe Gate; gesetzte `nachpruefungPfade` ohne `nachpruefung` sind ungültig, sonst 1; ein Pfad aus
+beiden Listen gilt als gate-irrelevant, die Konfigurationsdatei immer als gate-relevant),
 `nummernPruefung` (jedes `muster` mit mindestens einer Fanggruppe), `gateAblage` (Ordner der Gate-Ablage,
 Standard `.gate-logs`, ohne in HEAD versionierte Dateien, sonst 1; `wt start` legt ihn an und ergänzt
 `/<gateAblage>/` in `info/exclude`, wenn er im Hauptcheckout oder Worktree nicht ignoriert ist; alle
 Sauberkeitsprüfungen nehmen ihn aus) und `sperreWartenMinuten` (Standard 240). Einträge in `nurAufMain`,
-`nurAufMainAusnahmen` und `gateIrrelevant` enthalten kein `*`, `?` oder `[` (sonst 1). `gate` ist eine
-PowerShell-Befehlszeile (Ketten mit `&&` oder `;`): Jeder scheiternde Schritt macht sie rot, und sie
-hinterlässt keinen Hintergrundprozess ohne Ende. Gitignorierte Pflichtdateien neuer Worktrees stehen in
-`.worktreeinclude`.
+`nurAufMainAusnahmen`, `gateIrrelevant` und `nachpruefungPfade` enthalten kein `*`, `?` oder `[` (sonst 1).
+`gate` ist eine PowerShell-Befehlszeile (Ketten mit `&&` oder `;`): Jeder scheiternde Schritt macht sie rot,
+und sie hinterlässt keinen Hintergrundprozess ohne Ende; für `nachpruefung` gilt dasselbe. `setup` läuft beim Anlegen eines Worktrees und im temporären
+Worktree von `wt commit -Gate` (`<worktreeRoot>/gate-p<PID>`) vor dem Gate, jeweils nach dem Kopieren laut
+`.worktreeinclude`; `teardown` läuft vor dem Entfernen (`wt finish`, Abbau verwaister Gate-Worktrees und des
+temporären, dort sobald er für einen Gate-Lauf eingerichtet wird, auch ohne oder bei scheiterndem `setup`), etwa
+für eine Test-Datenbank je Worktree; beide sind PowerShell-Befehlszeilen im Worktree. `setup`, `gate`,
+`nachpruefung` und `teardown` erhalten `WT_KEY` (Ordnername unter
+`worktreeRoot`: Key klein bzw. `gate-p<PID>`, bei Resten älterer Stände `_gate-<PID>`), `WT_WORKTREE` und
+`WT_HAUPTCHECKOUT`. Anforderungen an die Projektbefehle: Befehle der Sitzung erhalten `WT_*` nicht, deshalb muss
+`setup` Verbindungsdaten in einer ignorierten Datei im Worktree ablegen und dabei vom Hauptcheckout kopierte
+überschreiben. `teardown` muss wiederholbar sein und mit 0 enden, wenn es nichts aufzuräumen gibt (erneutes
+`finish`, Gate-Reste, Worktrees ohne früheres `setup`); Projektskripte ruft es am besten über
+`WT_HAUPTCHECKOUT` auf, weil Gate-Reste keinen vollständigen, aktuellen Checkout enthalten — `gate` dagegen prüft
+mit den Skripten des Worktrees. `setup` und `teardown` dürfen im Worktree nur ignorierte Dateien hinterlassen
+(sonst 12: Sauberkeitsprüfungen bzw. git beim Entfernen) und keinen Prozess, der ihn belegt (`finish` prüft die
+Belegung vor und nach `teardown`, 12). Scheitert `setup`: 12; ein temporärer Worktree wird mit `teardown`
+abgebaut, ein neuer bleibt, und ein erneutes `wt start` holt `setup` nicht nach — vom Hauptcheckout kopierte
+Verbindungsdaten blieben dann stehen, deshalb vor der Arbeit dort `setup` mit den `WT_*`-Werten von Hand
+nachholen oder den Worktree per `wt finish` (ohne eigene Commits gilt der Branch als integriert) entfernen und
+neu anlegen (Nutzer). Scheitert `teardown` bei `finish`: 12, nichts entfernt, beim Abbau von Gate-Worktrees nur WARNUNG (ein grünes Gate gilt); das Log liegt in der
+Gate-Ablage des Hauptcheckouts. Ein ohne `wt finish` entfernter Worktree erhält kein `teardown` (Nutzer).
+Gitignorierte Pflichtdateien neuer Worktrees stehen in `.worktreeinclude`.
 
 Befehle: `start -Key K [-Slug s]` legt Worktree `<worktreeRoot>/<key>` mit Branch `<key>-<slug>` vom lokalen
 Hauptbranch an, hängt einen vorhandenen Branch an oder verwendet den vorhandenen Worktree wieder, jeweils mit
@@ -90,9 +112,18 @@ und mit `nummernPruefung`, nur dort `-Gate`. `finish -Key K`, `status`: siehe �
   dem Branch als eigene Commits dazu (10, 11). Preis: höheres Konfliktrisiko, Fehler der vollen Kette zeigen
   sich erst am Ende.
 - **Gate:** Die volle Kette läuft genau einmal je Integration, gestartet von `wt integrate` im Worktree am
-  rebasten Stand; der Nachweis gilt je Tree-Hash, ein Neulauf entfällt nur, wenn sich seither ausschließlich
-  Pfade aus `gateIrrelevant` geändert haben (vom Projekt geführt, belegt per Grep über Tests und
-  Gate-Skripte). Die Kette läuft im lebenden Worktree: Während des Laufs dort nicht arbeiten; Dateien, die nur
+  rebasten Stand; der Nachweis gilt je Tree-Hash, ein Neulauf entfällt, wenn sich seither ausschließlich
+  Pfade aus `gateIrrelevant` geändert haben. Haben sich sonst nur Pfade aus `nachpruefungPfade` (und
+  `gateIrrelevant`) geändert — typisch Planungs- und Doku-Commits auf dem Hauptbranch während einer Kette —,
+  läuft statt der Kette einmal `nachpruefung` auf dem neuen Tree (leichte Nachprüfung; grün leitet den Nachweis
+  ab, rot endet mit 11); ebenso bei `wt commit -Gate` innerhalb desselben Aufrufs (der erste Lauf ist immer
+  die volle Kette), wenn sich HEAD seit dem letzten grünen Lauf nur dort bewegt hat, die Bewegung keine
+  genannte Datei berührt und die genannten Dateien byte-gleich sind (jeder Lauf zählt als Versuch). Die
+  Konfigurationsdatei ist immer gate-relevant, auch wenn sie in `gateIrrelevant` oder `nachpruefungPfade`
+  steht. Beide Listen führt das Projekt, belegt per Grep über Tests und
+  Gate-Skripte; `nachpruefung` enthält alle Tests und Gate-Schritte, die Dateien unter `nachpruefungPfade`
+  lesen (auch über Ordner oder Glob), sonst bleibt ein Bruch durch diese Dateien bis zur nächsten vollen Kette
+  unentdeckt. Die Kette läuft im lebenden Worktree: Während des Laufs dort nicht arbeiten; Dateien, die nur
   währenddessen existieren, erkennt `wt` nicht. Vorher prüft das Skript Hauptbranch im Hauptcheckout,
   sauberen Worktree (erneut nach Erhalt der Sperre und unmittelbar vor dem Gate), keinen offenen Rebase,
   keinen Merge-Commit und keine `nurAufMain`-Datei im Branch sowie keine neue doppelte Nummer
@@ -124,7 +155,8 @@ und mit `nummernPruefung`, nur dort `-Gate`. `finish -Key K`, `status`: siehe �
   erst lesen und vor `rebase --abort` den Nutzer fragen.
 - **11 Gate rot:** Der Branch kann schon rebased sein (Meldung „Branch wurde rebased“ mit `ALTE_BASIS` und
   `ALTER_TIP`). Ist das Gate auch auf dem Hauptbranch rot (fremde Ursache), nicht im Einheits-Commit
-  reparieren, sondern an den Nutzer. Sonst in der Sitzung im Worktree eine neue Sicherung vom aktuellen HEAD
+  reparieren, sondern an den Nutzer; ebenso bei „Nachprüfung rot“ (siehe Gate), deren Gegenprobe auf dem
+  Hauptbranch `nachpruefung` fährt. Sonst in der Sitzung im Worktree eine neue Sicherung vom aktuellen HEAD
   anlegen und die Gate-Fehler als Findings G1… ins Fix-Protokoll übernehmen; ein frischer Autor nach
   Modellrouting behebt sie uncommittet und fährt gezielte Tests und schnelle Gates; dann prüft der
   Reviewer-Typ der Einheit (bei mehreren betroffenen Einheiten der stärkste) den Fix-Diff als neuen
@@ -176,13 +208,20 @@ und mit `nummernPruefung`, nur dort `-Gate`. `finish -Key K`, `status`: siehe �
   Hauptcheckout, vorher App-Projekt, Terminals und Prozesse im Worktree schließen. `finish` (nur wenn
   integriert) übernimmt die Gate-Ablage ohne Überschreiben nach `<gateAblage>/_worktrees/<key>/`, sichert eine
   abweichende `.claude/settings.local.json` dorthin, nennt die übrigen ignorierten Einträge, die mit dem
-  Worktree gelöscht werden, und entfernt Worktree und Branch. Wird es im Worktree aufgerufen, ist der Ordner
-  belegt oder läuft ein Programm aus dem Worktree (Meldung mit PID und Pfad), verweigert es (12), bevor etwas
+  Worktree gelöscht werden, fährt `teardown` (scheitert es: 12, nichts entfernt) und entfernt Worktree und
+  Branch. Wird es im Worktree aufgerufen, ist der Ordner belegt oder läuft ein Programm aus dem Worktree
+  (Meldung mit PID und Pfad), verweigert es (12), bevor etwas
   gelöscht ist: schließen und erneut aufrufen; meldet git beim Entfernen veränderte oder ungetrackte Dateien,
-  endet es mit 12 und nennt sie. Einen Worktree mit initialisierten Submodulen entfernt es nur, wenn diese
-  sauber sind (sonst 12). Junctions und Symlinks im Worktree entfernen `finish` und der Abbau temporärer
+  endet es mit 12 und nennt sie. Spätere Abbrüche mit 12 nach einem erfolgreichen `teardown`, aber vor dem
+  Löschen (Ordner inzwischen belegt, Links, von git gemeldete Dateien) löschen keine versionierten Dateien (schon
+  entfernte Links können fehlen), die Ressource aus `teardown` ist dann aber abgebaut; ein erneutes `finish` fährt
+  `teardown` noch einmal. Scheitert git beim Löschen selbst, kann der Worktree teilweise gelöscht und abgemeldet
+  sein, dann folgt kein erneutes `teardown` (Rest-Ordner, Nutzer). Einen Worktree mit initialisierten
+  Submodulen entfernt es nur, wenn diese sauber sind (sonst 12).
+  Junctions und Symlinks im Worktree entfernen `finish` und der Abbau temporärer
   Gate-Worktrees nur als Links, nie ihre Ziele, und nennen sie mit Ziel (scheitert das: 12 mit Liste, nichts
   weiter gelöscht). Einen leeren, nicht registrierten Ordner eines früheren Versuchs räumt ein erneutes
   `finish` ab, wenn der Branch integriert ist; einen Probe-Ordner `<dir>.wt-probe-*` zurückbenennen (siehe 13).
-  Verwaiste `_gate-*`-Ordner entfernt der nächste `wt commit -Gate`, soweit möglich; andere Reste
-  (`wt status`: „Rest entfernen, Mensch“) → Nutzer.
+  Verwaiste temporäre Gate-Ordner (`gate-p<PID>`, aus älteren Ständen `_gate-<PID>`) baut der nächste
+  `wt commit -Gate` mit `teardown` ab, soweit möglich; andere Reste (`wt status`: „Rest entfernen, Mensch“)
+  → Nutzer.

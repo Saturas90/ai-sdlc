@@ -14,12 +14,11 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
   Commit auf dem Issue-Branch und danach Integration (siehe `~/.codex/ai-sdlc/arbeitsbaeume.md`).
   Parallelisierung nur auf ausdrücklichen Nutzerwunsch, nicht allein wegen verfügbarer Agenten.
   Eine Parallelgruppe im Plan ist eine Möglichkeit, keine Pflicht. Unteragenten delegieren nicht weiter.
-- **Modelle nach Verantwortung:** GPT-6.1 Sol/ultra als Standard des Hauptagenten für Koordination, normale
+- **Modelle nach Verantwortung:** GPT-6.2 Sol/ultra als Standard des Hauptagenten für Koordination, normale
   Produktionsimplementierung samt Tests und normale Architekturarbeit; die Rolle `implementierer` und
-  Unteragenten ohne eigene Rolle laufen auf Sol/medium. GPT-5.6 Terra/medium für Issue-Texte und
-  Dokumentationsnachzüge, Terra/high für Implementierungsplanung und normale Kaltreviews. Eine
-  GPT-6-Terra-Variante ist derzeit nicht verfügbar; die benannten Terra-Rollen bleiben gezielt auf GPT-5.6.
-  GPT-6 Astra/xhigh nur für kritische Architekturentscheidungen, Implementierungen und Reviews. Kritisch
+  Unteragenten ohne eigene Rolle laufen auf Sol/medium. GPT-6.1 Terra/medium für Issue-Texte und
+  Dokumentationsnachzüge, Terra/high für Implementierungsplanung und normale Kaltreviews.
+  GPT-6.2 Astra/xhigh nur für kritische Architekturentscheidungen, Implementierungen und Reviews. Kritisch
   sind insbesondere `[K]`, Security, Berechtigungen, Secrets, Datenverlust, Recovery, Migrationen,
   Konkurrenz/Crash-Konsistenz und Änderungen an verbindlichen Sicherheitsverträgen. Ein redaktioneller
   Nachzug bereits freigegebener Entscheidungen bleibt Terra-Arbeit. GPT-6 Luna/low erledigt exakt
@@ -168,7 +167,16 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
   Composition Root, Fabriken): ein Smoke-Test je Einstiegspunkt, kein Test je Abhängigkeit oder Parameter.
   Doku, Meldungen oder Quelltext als Text nur prüfen, wo der Wortlaut Vertrag ist oder ein Scanner bzw. Leser
   eine Architektur-, Import-, Projekt- oder Doku-Regel durchsetzt (Wächter-Set); dass eine Ausgabe bestimmte
-  Inhalte nicht enthält (z. B. Geheimnisse), ist Verhalten. Regressionsfall zu einem Finding nur bei belegtem
+  Inhalte nicht enthält (z. B. Geheimnisse), ist Verhalten. Wächter fangen versehentliche Verstöße gegen ihre
+  Regel auf den im Projekt üblichen Wegen (z. B. direkter Import, Aufruf, Attributzugriff); absichtliche
+  Umgehung (dynamischer Zugriff per `getattr`, `globals` oder `importlib`, Sternimport, Alias- und
+  Zuweisungsketten, Namen als String, Introspektion) decken sie erst ab, wenn eine solche Umgehung im Projekt
+  belegt ist oder ein freigegebenes Artefakt es mit Begründung verlangt; Code im Diff, der eine Wächter-Regel
+  absichtlich umgeht, ist ein Review-Befund nach seiner Wirkung. Kein Pin von Quelltext (wörtlich oder
+  AST-gleich), außer der Wortlaut ist Vertrag (z. B. ausgelieferte Migrationen, veröffentlichte Schemas); was
+  sonst in genau dieser Form bleiben muss, sichern Verhaltenstests und Review. Braucht eine Regel eine eigene Namens- oder Importauflösung, legt ein
+  freigegebenes Artefakt (Architektur oder Implementierungsplan) mit Begründung fest, ob eine Linter- bzw.
+  Typprüfer-Regel, das Review oder ein so ausgebauter Wächter sie durchsetzt. Regressionsfall zu einem Finding nur bei belegtem
   Fehlverhalten, das unbemerkt zurückkehren kann — als Erweiterung eines bestehenden Tests, sonst neu;
   Findings zu Gliederung, Benennung oder Stil bekommen keinen. Planeinheiten mit `[K]` oder `Prüftiefe: L`
   und sicherheits- oder datenkritischer Code testen die Grenz- und Fehlerpfade ihrer kritischen Kanten
@@ -179,11 +187,16 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
   Aufräum-Issues abgebaut. Zusammenlegen oder Umschreiben heißt dort Ersetzen: neue oder erweiterte Tests in
   vorangehenden Planeinheiten, das Löschen in einer eigenen Planeinheit, die nur löscht und nie gebündelt wird
   (Lösch-Einheit); der Plan nennt je zu löschendem Test jedes Verhalten, das er prüft. Welche Tests entfallen,
-  entscheidet der Nutzer anhand eines Mutationsprotokolls der Claude-Mutationsphase (auf dem committeten Stand
-  vor der Lösch-Einheit je Verhalten die feinste Mutation, die den zu löschenden Test rot macht, geprüft gegen
-  die verbleibenden Tests, zu löschende abgewählt). Codex führt dafür keine Mutationen aus: Lösch-Einheiten vor
-  der Umsetzung dem Nutzer melden, der das Protokoll beibringt und entscheidet. Reviewer melden Testballast in neu hinzugefügten Tests bzw. Testfällen als mittel/niedrig, in
-  bestehenden höchstens als niedrig mit Hinweis auf ein Aufräum-Issue; bestehende Tests gelöscht,
+  entscheidet der Nutzer anhand eines Mutationsprotokolls, das Codex nicht erzeugt (z. B. aus der
+  Claude-Mutationsphase): auf dem committeten Stand vor der Lösch-Einheit je Verhalten die feinste Mutation, die
+  den zu löschenden Test rot macht, geprüft gegen die verbleibenden Tests, zu löschende abgewählt. Codex führt
+  dafür keine Mutationen aus: Lösch-Einheiten vor der Umsetzung dem Nutzer melden, der das Protokoll beibringt
+  und entscheidet. Der Hauptagent legt das Protokoll im Ordner `<einheit>-loeschprotokoll/` der Gate-Ablage ab
+  (bei Wiederholung mit Suffix, nie überschreiben) und hält die Entscheidung in „Stand“ bis zum Commit der Lösch-Einheit fest; dieser nennt Protokollordner
+  (relativ zur Gate-Ablage) und gelöschte Tests. Reviewer melden Testballast in neu hinzugefügten Tests bzw. Testfällen als mittel/niedrig, in
+  bestehenden höchstens als niedrig mit Hinweis auf ein Aufräum-Issue, fehlende Wächter-Abdeckung absichtlicher
+  Umgehung höchstens als niedrig, außer die Umgehung ist im Projekt belegt oder ein freigegebenes Artefakt
+  verlangt sie mit Begründung; bestehende Tests gelöscht,
   zusammengelegt oder umgeschrieben, ohne dass das Issue ihr Verhalten oder ihre Schnittstelle ändert (die
   erlaubten Fälle ausgenommen), als hoch — außer in der Lösch-Einheit eines Aufräum-Issues für Tests, deren
   Löschung der Nutzer anhand des Mutationsprotokolls entschieden hat; im Plan genügen die Verhaltensliste je zu löschendem Test und die eigene Lösch-Einheit.
@@ -195,7 +208,8 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
   schließt sie nicht aus. Der Hauptagent überschreibt „Stand“ (bzw. die dort verwiesene projekteigene
   Übergabe) vor jedem Commit und mitten im Gate am Ende jeder Runde sowie vor Abschlusskorrekturen (Gegenstand, Runde,
   Gate-Schritt, offene Findings als Tabelle oder Verweis auf eine Datei in der Gate-Ablage, Unterordner der
-  jüngsten Sicherung, ggf. Stufen-Abbildung); eine neue Sitzung setzt dort fort, statt neu zu erzeugen. Die
+  jüngsten Sicherung, ggf. Stufen-Abbildung, vor einer Lösch-Einheit die Löschentscheidung bis zu deren
+  Commit); eine neue Sitzung setzt dort fort, statt neu zu erzeugen. Die
   Gate-Ablage für Sicherungen, Findings-Tabellen und Fix-Protokoll ist ein gitignorierter Projektordner,
   Standard `.gate-logs/<issue>/` (ohne Issue `<gegenstand>`); eine Projektregel hat Vorrang. Nie Scratchpad,
   Temp oder Issue-Ordner. Fehlt der Ignore-Eintrag, ihn in der Datei aus

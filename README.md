@@ -12,9 +12,11 @@ cd <pfad-zu-diesem-repo>    # dorthin, wo du ai-sdlc abgelegt/geklont hast
 ./install.ps1              # Claude nach ~/.claude, Codex nach ~/.codex; -Copy erzwingt Kopien
 ```
 
-Danach sind die Skills in **jedem** Projekt verfügbar. Codex-`SKILL.md`-Dateien werden immer
-kopiert, weil Codex einzelne Dateisymlinks bei der Skill-Erkennung überspringt. Vorhandene
-Skill-Dateilinks werden beim erneuten Installieren durch Kopien ersetzt. Symlinks für die
+Danach sind die Skills in **jedem** Projekt verfügbar. Codex-`SKILL.md`-Dateien und die
+Codex-Rollen (`~/.codex/agents/*.toml`) werden immer kopiert: Codex überspringt einzelne
+Dateisymlinks bei der Skill-Erkennung und wendet verlinkte Rollen beim Spawn nicht an („agent type
+is currently not available“). Vorhandene Dateilinks werden beim erneuten Installieren durch Kopien
+ersetzt. Symlinks für die
 übrigen Dateien brauchen Admin-Rechte
 _oder_ den Windows-Entwicklermodus (Einstellungen → System → Für Entwickler).
 Bei fehlenden Rechten kopiert der Installer. Eine bestehende Codex-`config.toml` behält alle
@@ -69,7 +71,7 @@ nächste Session. Jeder Agent steigt dort ein, statt das Projekt erneut zu durch
   **kritisch/hoch**-Findings offen sind — erst dann **menschliche Freigabe**.
 - **Prüftiefe** je Gegenstand: **S** = ein Reviewer (Projektplan, Issue, Plan ohne `[K]`, normale
   Einheit, Zusammenfassung), **M** = Workflow mit ≤ 2 Linsen (Architektur, `[K]`), **L** = ≤ 4 Linsen +
-  Mutation (im Plan markiert). Verifiziert werden nur Blocker, Verifizierer stufen nie hoch.
+  Mutation (im Plan markiert; ab Runde 2 nur Delta). Verifiziert werden nur Blocker, Verifizierer stufen nie hoch.
 - **Keine Bestätigungsrunde (Claude Code):** Liefert eine Runde nur mittel/niedrig, werden diese eingearbeitet und
   nur ihr Diff per **Fixcheck** (ein Agent) geprüft; ein fehlerhafter Fix wird zurückgenommen.
   Folgerunden: Runde 1–2 voller Kaltreview, ab Runde 3 Delta; Runde 3 mit Blockern ⇒ Entscheidung des
@@ -81,8 +83,11 @@ nächste Session. Jeder Agent steigt dort ein, statt das Projekt erneut zu durch
   Einheit, eine Session je Einheit (Details in den Konventionen).
 - **Test-Ökonomie:** Tests sichern Verhalten an der Grenze der getesteten Klasse bzw. des Moduls ab, je
   Verhalten ein Test (Varianten parametrisiert), Regressionsfälle nur zu belegtem Fehlverhalten; Testballast
-  ist ein Review-Befund (mittel/niedrig). Bestehende Tests fallen nur in eigenen Aufräum-Issues weg; welche,
-  entscheidet der Mensch anhand eines Mutationsprotokolls (fängt ein verbleibender Test jedes ihrer Verhalten?).
+  ist ein Review-Befund (mittel/niedrig). Wächter fangen versehentliche Verstöße, nicht absichtliche Umgehung,
+  und pinnen keinen Quelltext. Grün gebliebene Mutationen blockieren nur an Akzeptanzkriterien, Verträgen und
+  kritischen Kanten; ab Runde 2 läuft die Mutationsphase nur als Delta. Bestehende Tests fallen nur in eigenen
+  Aufräum-Issues weg; welche, entscheidet der Mensch anhand eines Mutationsprotokolls (fängt ein verbleibender
+  Test jedes ihrer Verhalten?).
 - Commits: `IS-<NNN>: <kurz>` je Planungsartefakt und je review-gesicherter Impl-Einheit.
 
 Vollständige Regeln: [`share/konventionen.md`](share/konventionen.md) · Gate: [`share/review-gate.md`](share/review-gate.md).
@@ -103,11 +108,13 @@ Aufruf `pwsh -NoProfile -File "$HOME/.claude/ai-sdlc/tools/wt.ps1" <befehl>` —
 Einschalten im Zielprojekt: Abschnitt `## Arbeitsbäume (ai-sdlc)` in der Projekt-CLAUDE.md (mit dem
 Pflichtsatz aus `arbeitsbaeume.md`: wann `EnterWorktree`/`ExitWorktree`, beim Beenden einer Session im
 Worktree immer „keep“, Verweis auf die Regeln, Commits im Hauptcheckout nur per `wt commit`), Projektwerte in
-`.ai-sdlc/arbeitsbaeume.json` — committet, `wt` liest sie aus HEAD — (Gate-Kette, schnelle Gates, Setup,
-Gate-Ablage, Dateien nur auf `main`, belegt gate-irrelevante Pfade, Nummernprüfung), gitignorierte
-Pflichtdateien in `.worktreeinclude`, `.claude/worktrees/` (keine Junction, kein Symlink) in der versionierten
-`.gitignore`, Git-Hooks ohne Dateiänderungen (den Formatter fahren die schnellen Gates), einmalig
-`git config rerere.enabled true` und `git config merge.conflictStyle zdiff3`. In Claude Code arbeitet jede
+`.ai-sdlc/arbeitsbaeume.json` — committet, `wt` liest sie aus HEAD — (Gate-Kette, schnelle Gates, Setup
+und Teardown je Worktree, Gate-Ablage, Dateien nur auf `main`, belegt gate-irrelevante Pfade,
+optional eine leichte Nachprüfung für Pfade wie Planungs- und Doku-Ordner statt einer erneuten Kette,
+wenn sich nur diese seit dem letzten grünen Lauf geändert haben, Nummernprüfung), gitignorierte
+Pflichtdateien in `.worktreeinclude`, `.claude/worktrees/` (keine Junction,
+kein Symlink) in der versionierten `.gitignore`, Git-Hooks ohne Dateiänderungen (den Formatter fahren die
+schnellen Gates), einmalig `git config rerere.enabled true` und `git config merge.conflictStyle zdiff3`. In Claude Code arbeitet jede
 Implementierung in einem Tab des Projektfensters (`EnterWorktree`); in der Codex-App öffnest du den
 Worktree-Ordner als eigenes Projekt — App-Worktree-Modus, „Hand off“ und die Git-Knöpfe der App bleiben
 dort tabu. Prüfen ohne Änderungen am Benutzerprofil: `pwsh -File tests/wt-smoke.ps1`.
@@ -177,10 +184,10 @@ Effort und Review-Serie misst [`share/tools/verbrauch_auswerten.py`](share/tools
 ## Codex-Modellwahl
 
 Die Codex-Quellen liegen unter [`codex/`](codex/) und werden nach `~/.codex/` installiert.
-Der Standard der Hauptsitzung ist **GPT-6.1 Sol/ultra**, auch für normale Architektur; die
+Der Standard der Hauptsitzung ist **GPT-6.2 Sol/ultra**, auch für normale Architektur; die
 Rolle `implementierer` und Unteragenten ohne eigene Rolle nutzen Sol/medium, mechanische
 Aufträge GPT-6 Luna/low. Issue-Texte, Dokumentationsnachzüge, Implementierungsplanung und
-normale Kaltreviews nutzen gezielt GPT-5.6 Terra. GPT-6 Astra/xhigh ist kritischen
+normale Kaltreviews nutzen gezielt GPT-6.1 Terra. GPT-6.2 Astra/xhigh ist kritischen
 Architekturentscheidungen, Implementierungen und Reviews vorbehalten. Die Codex-Regeln
 halten Aufgaben sequenziell und begrenzen Kontext, Delegation und wiederholte Prüfungen,
 ohne fachliche Gates zu verkürzen. Für Codex gilt beim Reviewabschluss die eng begrenzte
@@ -200,7 +207,7 @@ die Skill-Einstiege in [`codex/skills/`](codex/skills/).
 
 Änderungen an `codex/config.defaults.toml` werden beim nächsten `install.ps1` in eine
 vorhandene Codex-Konfiguration übernommen. Änderungen an verlinkten Codex-Dateien wirken
-direkt; bei Kopien und nach Änderungen an Codex-Skills den Installer erneut ausführen. Neue Modell- und Rollenwerte gelten
+direkt; bei Kopien und nach Änderungen an Codex-Skills oder -Rollen den Installer erneut ausführen. Neue Modell- und Rollenwerte gelten
 erst für neue Codex-Sitzungen und Agenten.
 
 ## Anpassen
