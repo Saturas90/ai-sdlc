@@ -17,10 +17,10 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
 - **Modelle nach Verantwortung:** GPT-6.2 Sol/ultra als Standard des Hauptagenten für Koordination, normale
   Produktionsimplementierung samt Tests und normale Architekturarbeit; die Rolle `implementierer` und
   Unteragenten ohne eigene Rolle laufen auf Sol/medium. GPT-6.1 Terra/medium für Issue-Texte und
-  Dokumentationsnachzüge, Terra/high für Implementierungsplanung und normale Kaltreviews.
-  GPT-6.2 Astra/xhigh nur für kritische Architekturentscheidungen, Implementierungen und Reviews. Kritisch
-  sind insbesondere `[K]`, Security, Berechtigungen, Secrets, Datenverlust, Recovery, Migrationen,
-  Konkurrenz/Crash-Konsistenz und Änderungen an verbindlichen Sicherheitsverträgen. Ein redaktioneller
+  Dokumentationsnachzüge, Terra/high für Implementierungsplanung. GPT-6.3 Astra/high für normale
+  Kaltreviews, damit kein Review auf einem schwächeren Modell als sein Autor läuft; Astra/xhigh für
+  kritische Architekturentscheidungen, Implementierungen und Reviews. Kritisch sind insbesondere `[K]`,
+  Security, Berechtigungen, Secrets, Datenverlust, Recovery, Migrationen, Konkurrenz/Crash-Konsistenz und Änderungen an verbindlichen Sicherheitsverträgen. Ein redaktioneller
   Nachzug bereits freigegebener Entscheidungen bleibt Terra-Arbeit. GPT-6 Luna/low erledigt exakt
   vorgegebene mechanische Befehle und Git-Aktionen. Schnellmodus sowie `ultra`/`max` über diesen
   Standard hinaus nur bei ausdrücklichem Nutzerwunsch (dazu zählt die gewählte oder freigegebene
@@ -129,8 +129,8 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
 - **Konvergenz:** Bestätigt Runde 3 oder eine spätere Runde noch Blocker, anhalten und dem Nutzer Verlauf
   und Optionen vorlegen (Grundsatzentscheidung, Variante streichen, Scope schneiden, weitere Runden mit
   Anzahl, bei Implementierungseinheiten die max-Eskalation mit Anzahl der Runden); nach den gewählten Runden
-  gilt der Stopp erneut. max-Eskalation: ein frischer `implementierer_kritisch` mit Astra und der höchsten
-  verfügbaren Reasoning-Stufe (`ultra`/`max`, per Spawn-Parameter bzw. explizit im Auftrag) übernimmt die offenen Blocker (Findings, wiederkehrende Themen,
+  gilt der Stopp erneut. max-Eskalation: ein frischer `implementierer_kritisch` mit Astra/max (per
+  Spawn-Parameter bzw. explizit im Auftrag) übernimmt die offenen Blocker (Findings, wiederkehrende Themen,
   `kontext.md`) und ist ab dann Autor der Einheit; jedes Review der Einheit läuft auf derselben Stufe mit
   `reviewer_kritisch`; höchstens einmal je Einheit, in „Stand“ festhalten. Automatisch statt als Option nur
   mit ausdrücklicher Eskalations-Freigabe des Nutzers (`CLAUDE.md`, gespeicherte Vorgabe oder in der Sitzung)
