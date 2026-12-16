@@ -200,6 +200,23 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
   zusammengelegt oder umgeschrieben, ohne dass das Issue ihr Verhalten oder ihre Schnittstelle ändert (die
   erlaubten Fälle ausgenommen), als hoch — außer in der Lösch-Einheit eines Aufräum-Issues für Tests, deren
   Löschung der Nutzer anhand des Mutationsprotokolls entschieden hat; im Plan genügen die Verhaltensliste je zu löschendem Test und die eigene Lösch-Einheit.
+  **Testquote (Begründungsschwelle):** Testzeilen je Codezeile netto, gemessen mit
+  `pwsh -NoProfile -File "$HOME/.codex/ai-sdlc/tools/testquote.ps1" -Key <KEY>` (Einheit = uncommittete
+  Änderungen, Issue = Commits mit dem Key plus Einheit; Abgrenzung von Test- und Produktivcode, Schwelle
+  — Standard 2,5 — und Mindestumfang — Standard 30 Testzeilen — in `.ai-sdlc/testquote.json` des Projekts).
+  Keine Obergrenze und kein Ziel: Die Schwelle rechtfertigt nie, Tests für Akzeptanzkriterien, Verträge oder
+  kritische Kanten wegzulassen, Tests auf weniger Zeilen zu pressen oder Bestandstests anzufassen. Meldet die
+  Schlusszeile `TESTQUOTE: UEBER` (Einheit und Issue samt Einheit über der Schwelle), verdichtet der Autor vor
+  der Übergabe seine neuen Tests (zusammenlegen, parametrisieren, streichen), misst erneut und begründet den
+  verbleibenden Überhang: je neuem Testfall über Hauptpfad und Fehlerpfade mit eigener Wirkung hinaus das
+  abgesicherte Verhalten (Akzeptanzkriterium, Vertrag, kritische Kante oder `Tests:`-Feld des freigegebenen
+  Plans). Jede Übergabe mit Code- oder Teständerung nennt die Schlusszeile. Der Plan wählt den Testumfang so,
+  dass das Issue unter der Schwelle bleiben kann; mehr nur für Akzeptanzkriterien, Verträge und kritische
+  Kanten, je Fall benannt. Der Hauptagent misst vor jedem Kaltreview einer Implementierungseinheit selbst und
+  gibt Schlusszeile und Begründung in den Auftrag; Reviewer melden dann jeden neuen Testfall ohne tragende
+  Begründung und eine fehlende Begründung als mittel, eine Quote unter der Schwelle ist weder Befund noch
+  Freibrief für Testballast. Der Abschluss nennt Issue- und Bestandsquote (`-NurCommits -Bestand`) in der
+  Zusammenfassung. Aufräum-Issues sind ausgenommen.
 - **Kontext klein halten:** Gezielte Suche/Ausschnitte, keine wiederholten Gesamtdokumente. Liegt im
   Issue-Ordner ein `kontext.md` (Anker mit Datei:Zeile, Normauszüge, Tests, bewusst Irrelevantes, Vertagtes,
   Stand; höchstens 8 KB), zuerst diese Datei lesen, ab den Ankern gezielt suchen und neue relevante Stellen

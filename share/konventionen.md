@@ -175,6 +175,21 @@ Aufwand bei jedem Umbau; ein neuer Test braucht deshalb einen Grund. Testregeln 
 - **Dichte nach Risiko:** Plan-Einheiten mit `[K]` oder `Prüftiefe: L` und sicherheits- oder datenkritischer
   Code testen die Grenz- und Fehlerpfade ihrer kritischen Kanten gründlich; sonst der Hauptpfad und die
   Fehlerpfade mit eigener Wirkung.
+- **Testquote (Begründungsschwelle):** Testzeilen je Codezeile netto, gemessen mit
+  `pwsh -NoProfile -File "$HOME/.claude/ai-sdlc/tools/testquote.ps1" -Key <KEY>` (Einheit = uncommittete
+  Änderungen, Issue = Commits mit dem Key plus Einheit; Abgrenzung von Test- und Produktivcode, Schwelle
+  — Standard 2,5 — und Mindestumfang — Standard 30 Testzeilen — in `.ai-sdlc/testquote.json` des Projekts,
+  `tools/README.md`). Keine Obergrenze und kein Ziel: Die Schwelle rechtfertigt nie, Tests für
+  Akzeptanzkriterien, Verträge oder kritische Kanten wegzulassen, Tests auf weniger Zeilen zu pressen oder
+  Bestandstests anzufassen (Punkt „Bestand“). Meldet die Schlusszeile `TESTQUOTE: UEBER` (Einheit und Issue
+  samt Einheit über der Schwelle), prüft der Autor vor der Rückgabe seine neuen Tests gegen die Punkte oben
+  (zusammenlegen, parametrisieren, streichen), misst erneut und begründet den verbleibenden Überhang: je neuem
+  Testfall über Hauptpfad und Fehlerpfade mit eigener Wirkung hinaus das abgesicherte Verhalten
+  (Akzeptanzkriterium, Vertrag, kritische Kante oder `Tests:`-Feld des freigegebenen Plans). Jede Rückgabe
+  eines Autors mit Code- oder Teständerung nennt die Schlusszeile. Der Plan wählt den Testumfang so, dass das
+  Issue unter der Schwelle bleiben kann; mehr nur für Akzeptanzkriterien, Verträge und kritische Kanten, je
+  Fall benannt. Die Hauptsession misst bei Rundenbeginn selbst (Prüfpaket, `review-gate.md` 2.1), der Abschluss
+  mit `-NurCommits -Bestand` für die Zusammenfassung. Aufräum-Issues sind ausgenommen.
 - **Mutationsbefunde** (grün gebliebene Mutationen der Mutationsphase, `review-gate.md` Muster 6) sind
   kritisch/hoch nur, wenn die Mutation Verhalten aus einem Akzeptanzkriterium, einem Vertrag (in Issue,
   Architektur, ADR oder normativer Doku festgelegte Schnittstelle oder Zusicherung) oder einer kritischen
@@ -195,7 +210,9 @@ Aufwand bei jedem Umbau; ein neuer Test braucht deshalb einen Grund. Testregeln 
   Protokolls (Gate-Ablage); ohne seine Entscheidung wird nichts gelöscht. Der Commit der Lösch-Einheit nennt
   den Protokollordner (relativ zur Gate-Ablage) und die gelöschten Tests.
 - **Review:** Testballast in neu hinzugefügten Tests bzw. Testfällen ist mittel/niedrig, in bestehenden Tests
-  höchstens niedrig mit Hinweis auf ein Aufräum-Issue. Fehlt einem Wächter die Abdeckung absichtlicher
+  höchstens niedrig mit Hinweis auf ein Aufräum-Issue. Steht `TESTQUOTE: UEBER` im Prüfpaket, ist jeder neue
+  Testfall ohne tragende Begründung mittel, ebenso eine fehlende Begründung; eine Quote unter der Schwelle
+  ist weder ein Befund noch ein Freibrief für Testballast. Fehlt einem Wächter die Abdeckung absichtlicher
   Umgehung, ist das höchstens niedrig, außer die Umgehung ist im Projekt belegt oder ein freigegebenes
   Artefakt verlangt sie mit Begründung. Bestehende Tests gelöscht, zusammengelegt oder
   umgeschrieben, ohne dass das Issue ihr Verhalten oder ihre Schnittstelle ändert (die erlaubten Fälle oben

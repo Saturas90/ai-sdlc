@@ -56,6 +56,9 @@ trust_level = "trusted"
         -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'ai-sdlc\konventionen.md')) -or
         -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'ai-sdlc\tools\verbrauch_auswerten.py')) -or
         -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'ai-sdlc\tools\wt.ps1')) -or
+        -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'ai-sdlc\tools\testquote.ps1')) -or
+        (Get-FileHash -LiteralPath (Join-Path $repo 'share\tools\testquote.ps1')).Hash -ne
+            (Get-FileHash -LiteralPath (Join-Path $codexTarget 'ai-sdlc\tools\testquote.ps1') -ErrorAction SilentlyContinue).Hash -or
         -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'ai-sdlc\arbeitsbaeume.md')) -or
         -not (Test-Path -LiteralPath (Join-Path $codexTarget 'ai-sdlc\tools\wt.ps1')) -or
         -not (Test-Path -LiteralPath (Join-Path $codexTarget 'ai-sdlc\arbeitsbaeume.md')) -or

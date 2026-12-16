@@ -35,7 +35,9 @@ allgemeine Gründlichkeitsvorgaben heben die Stufe nicht an.
 
 1. **Prüfpaket** übergeben statt Gesprächsverlauf: Gegenstand (Pfade bzw. Diff-Bereich) mit Rev (HEAD bei
    Rundenbeginn), Runde, Bezug (Issue mit AK-IDs, ggf. Architektur/Plan-Schritte), `kontext.md`, Nachbarn,
-   gegen die der Gegenstand Annahmen trifft, freigegebene Entscheidungen (nicht neu verhandeln); ab Runde 2
+   gegen die der Gegenstand Annahmen trifft, freigegebene Entscheidungen (nicht neu verhandeln); bei
+   Impl-Einheiten die Schlusszeile `TESTQUOTE:` (bei Rundenbeginn von der Hauptsession gemessen,
+   `konventionen.md` › Test-Ökonomie › Testquote) samt Begründung des Autors; ab Runde 2
    die offenen Findings der Vorrunde als Tabelle (ID, Datei:Zeile, ein Satz, Status) und den Fix-Diff gegen den
    gesicherten Stand der Vorrunde. Für den Fixcheck statt Vorrunden-Tabelle und Vorrunden-Fix-Diff: die eingearbeiteten
    Findings der Runde mit ID, das Fix-Protokoll mit Fundstellen je ID und den Fix-Diff gegen den gesicherten

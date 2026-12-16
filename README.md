@@ -87,7 +87,11 @@ nächste Session. Jeder Agent steigt dort ein, statt das Projekt erneut zu durch
   und pinnen keinen Quelltext. Grün gebliebene Mutationen blockieren nur an Akzeptanzkriterien, Verträgen und
   kritischen Kanten; ab Runde 2 läuft die Mutationsphase nur als Delta. Bestehende Tests fallen nur in eigenen
   Aufräum-Issues weg; welche, entscheidet der Mensch anhand eines Mutationsprotokolls (fängt ein verbleibender
-  Test jedes ihrer Verhalten?).
+  Test jedes ihrer Verhalten?). Die **Testquote** (Testzeilen je Codezeile netto, Werkzeug
+  [`share/tools/testquote.ps1`](share/tools/README.md)) ist eine Begründungsschwelle, keine Obergrenze: Liegen
+  Einheit und Issue über der Schwelle (Standard 2,5), verdichtet der Autor seine neuen Tests und begründet den
+  Rest je Testfall; unbegründete Fälle sind ein Mittel-Befund. Weggelassen werden dafür nie Tests für
+  Akzeptanzkriterien, Verträge oder kritische Kanten.
 - Commits: `IS-<NNN>: <kurz>` je Planungsartefakt und je review-gesicherter Impl-Einheit.
 
 Vollständige Regeln: [`share/konventionen.md`](share/konventionen.md) · Gate: [`share/review-gate.md`](share/review-gate.md).
@@ -226,4 +230,6 @@ erst für neue Codex-Sitzungen und Agenten.
   und `codex/skills/`; Claude- und geteilte Gate-Regeln bleiben davon unberührt.
 - Arbeitsbaum-Modus: `share/arbeitsbaeume.md` (Claude), `codex/arbeitsbaeume.md` (Codex) und
   `share/tools/wt.ps1` gleich halten; nach Änderungen am Skript `pwsh -File tests/wt-smoke.ps1`.
+- Testquote: Regel in `share/konventionen.md` › Test-Ökonomie und `codex/AGENTS.md`, Werkzeug
+  `share/tools/testquote.ps1`; nach Änderungen am Skript `pwsh -File tests/testquote-smoke.ps1`.
 - Nach dem Ändern von Dateinamen/Struktur `install.ps1` erneut ausführen.

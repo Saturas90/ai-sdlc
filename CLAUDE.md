@@ -52,6 +52,16 @@ Wird nach `~/.claude/` und `~/.codex/` installiert und dann in **anderen** Proje
   Vorlagen `impl-plan.md` und `kontext.md` (Stand: Mutationsordner), das README, die Codex-Rollen
   `impl_planer`, `implementierer`, `implementierer_kritisch`, `reviewer`, `reviewer_kritisch` und die
   Codex-Skills `impl-plan` und `implementieren` — bei Änderungen alle mitziehen.
+- **Testquote (Begründungsschwelle):** Regel in `share/konventionen.md` › Test-Ökonomie › Testquote,
+  Codex-Regel vollständig in `codex/AGENTS.md` „Test-Ökonomie“, Messung in `share/tools/testquote.ps1` für
+  beide (Test: `tests/testquote-smoke.ps1`; `install.ps1` kopiert es nach `~/.codex/ai-sdlc/tools/`).
+  Kurzfassungen tragen `implementierer`, `implementierer-kritisch`, `impl-planer`, `reviewer` und
+  `reviewer-kritisch` (nicht `reviewer-architektur`), die Skills `implementieren` und `abschluss`,
+  `review-gate.md` (2.1 Prüfpaket), die Vorlage `zusammenfassung.md`, `share/tools/README.md`, das README,
+  die Codex-Rollen `implementierer`, `implementierer_kritisch`, `impl_planer`, `reviewer`,
+  `reviewer_kritisch` und die Codex-Skills `implementieren` und `abschluss`. Schalter, Schlusszeile
+  `TESTQUOTE:` und Standardwerte (Schwelle 2,5, Mindestumfang 30) in Skript, Regeln und Smoke-Test gleich
+  halten — bei Änderungen alle mitziehen.
 - Nach Änderungen: `install.ps1` erneut ausführen. Codex-Dateien mit abweichendem Inhalt
   werden vorher unter `~/.codex/ai-sdlc-backups/` gesichert, eigene Dateien in kopierten
   Claude-Verzeichnissen unter `~/.claude/ai-sdlc-backups/`.

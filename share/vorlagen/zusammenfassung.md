@@ -11,6 +11,7 @@
 
 ## Review-Ergebnis
 <Je Phase eine Zeile: Prüftiefe, Runden, Severities der letzten Runde, Fixcheck. Vertagte Findings aus `kontext.md` › Vertagt und aus dem Abschluss-Gate mit Ziel (Folge-Issue oder dauerhaft abgelehnt).>
+- Testquote: Issue <Quote> (Tests/Code netto <+T>/<+C>), Bestand <Quote>, Schwelle <S>. <Liegt das Issue darüber: ein Satz, warum (z. B. reine Testeinheiten laut Plan, kritische Kanten).>
 
 ## Referenzen
 <Commits, geänderte Dateien.>

@@ -1,3 +1,43 @@
+# Testquote messen
+
+`testquote.ps1` zählt in Quelltextdateien die nicht-leeren Zeilen ohne reine Zeilenkommentare, getrennt nach
+Tests und Produktivcode, und bildet die Testquote = Testzeilen / Codezeilen. Änderungen zählen netto
+(hinzugefügt minus entfernt). Die Regel dazu steht in `konventionen.md` › Test-Ökonomie › Testquote
+(Codex: `AGENTS.md` „Test-Ökonomie“).
+
+```bash
+pwsh -NoProfile -File "$HOME/.claude/ai-sdlc/tools/testquote.ps1" -Key IS-042            # Einheit + Issue, Urteil
+pwsh -NoProfile -File "$HOME/.claude/ai-sdlc/tools/testquote.ps1" -Key IS-042 -NurCommits -Bestand   # Abschluss
+pwsh -NoProfile -File "$HOME/.claude/ai-sdlc/tools/testquote.ps1" -Bestand -Detail       # Bestand je Verzeichnis
+pwsh -NoProfile -File "$HOME/.claude/ai-sdlc/tools/testquote.ps1" -Verlauf -Seit 2026-11-16   # Quote je Issue
+```
+
+- **Einheit:** uncommittete Änderungen (Index, Arbeitskopie, neue unversionierte Dateien) gegen HEAD; mit
+  Dateiliste nur diese Pfade. **Issue:** alle Commits, deren Betreff mit dem Key beginnt (`IS-042: …`,
+  `ISSUE-0170 S44: …`), plus Einheit. **Bestand:** alle versionierten Dateien.
+- **Urteil** in der Schlusszeile `TESTQUOTE: <OK|UEBER|KLEIN|LEER|FEHLER> …`: `UEBER`, wenn die Einheit netto
+  mindestens den Mindestumfang an Testzeilen hinzufügt und sowohl ihre Quote als auch die des Issues samt
+  Einheit über der Schwelle liegt. So tragen reine Testeinheiten (z. B. Integrationstests am Planende) und
+  kleine Fixes mit Regressionstest das Issue nicht allein über die Schwelle. Exitcode 0 = gemessen, 1 = Fehler.
+- **Projektwerte** in `.ai-sdlc/testquote.json` (jeder Schlüssel ersetzt den Standard; `-Konfig <datei>`
+  probiert eine Datei aus, ohne das Projekt zu ändern):
+
+  ```json
+  {
+    "schwelle": 2.5,
+    "mindestTestzeilen": 30,
+    "tests": ["/tests/", "/conftest.py"],
+    "ausschluss": ["/spikes/"]
+  }
+  ```
+
+  Ohne `tests` erkennt das Werkzeug Testdateien an üblichen Ordnern (`test/`, `tests/`, `__tests__/`, `spec/`)
+  und Namen (`test_*.py`, `*_test.go`, `*.test.ts`, `*Tests.cs` …); `code` beschränkt den Produktivcode auf
+  passende Pfade, `ausschluss` (Standard `node_modules/`, `vendor/`, `third_party/`, `dist/`) zählt nie,
+  `endungen` ersetzt die Liste der Quelltext-Endungen. Muster wie in `.gitignore`, führendes `/` ab Wurzel.
+  Die Abgrenzung entscheidet über die Zahl: Wegwerf- oder Spike-Code ausschließen, getesteten Code außerhalb
+  von `src/` (Skripte, Deploy, Migrationen) mitzählen.
+
 # Verbrauch nachmessen
 
 `verbrauch_auswerten.py` wertet die Claude-Code-Transkripte unter `~/.claude/projects/<projekt>/` aus:

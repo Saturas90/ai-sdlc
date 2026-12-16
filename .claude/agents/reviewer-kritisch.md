@@ -33,6 +33,11 @@ bei Code — Korrektheit/Robustheit. Achte besonders auf:
   bestehenden höchstens niedrig (Hinweis auf ein Aufräum-Issue). Fehlt einem Wächter diese Abdeckung:
   höchstens niedrig, außer belegt oder so verlangt. Code im Diff, der eine Wächter-Regel absichtlich umgeht:
   Finding nach seiner Wirkung.
+  Steht `TESTQUOTE: UEBER` im Prüfpaket (Test-Ökonomie › Testquote): jeder neue Testfall ohne tragende
+  Begründung (Akzeptanzkriterium, Vertrag, kritische Kante oder `Tests:`-Feld des Plans) ist mittel, ebenso
+  eine fehlende Begründung; eine Quote unter der Schwelle ist weder Befund noch Freibrief für Testballast.
+  Fehlen Tests für Akzeptanzkriterien, Verträge oder kritische Kanten, ist das ein Finding nach seiner Wirkung,
+  auch wenn die Lücke die Quote senkt.
   Bestehende Tests gelöscht, zusammengelegt oder umgeschrieben, ohne dass das Issue ihr Verhalten oder ihre
   Schnittstelle ändert (ausgenommen: um Fälle erweitern, eine nachweislich falsche oder wirkungslose Assertion
   zum selben Verhalten korrigieren): hoch — außer in der Lösch-Einheit eines Aufräum-Issues für Tests, deren
