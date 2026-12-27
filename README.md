@@ -188,13 +188,13 @@ Effort und Review-Serie misst [`share/tools/verbrauch_auswerten.py`](share/tools
 ## Codex-Modellwahl
 
 Die Codex-Quellen liegen unter [`codex/`](codex/) und werden nach `~/.codex/` installiert.
-Der Standard der Hauptsitzung ist **GPT-6.2 Sol/ultra**, auch für normale Architektur; die
-Rolle `implementierer` und Unteragenten ohne eigene Rolle nutzen Sol/medium, mechanische
-Aufträge GPT-6 Luna/low. Issue-Texte, Dokumentationsnachzüge und Implementierungsplanung
-nutzen gezielt GPT-6.1 Terra. Normale Kaltreviews laufen auf GPT-6.3 Astra/high, damit kein
+Der Standard der Hauptsitzung ist **GPT-6.3 Astra/xhigh**. Normale Architektur (`architekt`)
+läuft auf GPT-6.2 Sol/high; die Rolle `implementierer` und Unteragenten ohne eigene Rolle
+nutzen Sol/medium, mechanische Aufträge GPT-6 Luna/low. Issue-Texte, Dokumentationsnachzüge
+und Implementierungsplanung nutzen gezielt GPT-6.1 Terra. Normale Kaltreviews laufen auf Astra/high, damit kein
 Review auf einem schwächeren Modell als sein Autor läuft (im Codex-Abo deutlich günstiger als
-Astra 6.2, je API-Token gleich teuer). Astra/xhigh ist kritischen Architekturentscheidungen,
-Implementierungen und Reviews vorbehalten; die max-Eskalation nach einem Konvergenz-Stopp hebt
+Astra 6.2, je API-Token gleich teuer). Bei den Rollen ist Astra/xhigh kritischen
+Architekturentscheidungen, Implementierungen und Reviews vorbehalten; die max-Eskalation nach einem Konvergenz-Stopp hebt
 Autor und Reviews der Einheit auf Astra/max (etwa Fable-5.2-Niveau). Die Codex-Regeln
 halten Aufgaben sequenziell und begrenzen Kontext, Delegation und wiederholte Prüfungen,
 ohne fachliche Gates zu verkürzen. Für Codex gilt beim Reviewabschluss die eng begrenzte

@@ -1,5 +1,5 @@
-model = "gpt-6.2-sol"
-model_reasoning_effort = "ultra"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "xhigh"
 
 [agents]
 default_subagent_model = "gpt-6.2-sol"

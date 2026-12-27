@@ -14,11 +14,11 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
   Commit auf dem Issue-Branch und danach Integration (siehe `~/.codex/ai-sdlc/arbeitsbaeume.md`).
   Parallelisierung nur auf ausdrücklichen Nutzerwunsch, nicht allein wegen verfügbarer Agenten.
   Eine Parallelgruppe im Plan ist eine Möglichkeit, keine Pflicht. Unteragenten delegieren nicht weiter.
-- **Modelle nach Verantwortung:** GPT-6.2 Sol/ultra als Standard des Hauptagenten für Koordination, normale
-  Produktionsimplementierung samt Tests und normale Architekturarbeit; die Rolle `implementierer` und
-  Unteragenten ohne eigene Rolle laufen auf Sol/medium. GPT-6.1 Terra/medium für Issue-Texte und
-  Dokumentationsnachzüge, Terra/high für Implementierungsplanung. GPT-6.3 Astra/high für normale
-  Kaltreviews, damit kein Review auf einem schwächeren Modell als sein Autor läuft; Astra/xhigh für
+- **Modelle nach Verantwortung:** GPT-6.3 Astra/xhigh als Standard des Hauptagenten für Koordination; normale
+  Produktionsimplementierung samt Tests erledigt die Rolle `implementierer` (GPT-6.2 Sol/medium), normale
+  Architekturarbeit `architekt` (Sol/high); Unteragenten ohne eigene Rolle laufen auf Sol/medium. GPT-6.1
+  Terra/medium für Issue-Texte und Dokumentationsnachzüge, Terra/high für Implementierungsplanung.
+  Astra/high für normale Kaltreviews, damit kein Review auf einem schwächeren Modell als sein Autor läuft; Astra/xhigh für
   kritische Architekturentscheidungen, Implementierungen und Reviews. Kritisch sind insbesondere `[K]`,
   Security, Berechtigungen, Secrets, Datenverlust, Recovery, Migrationen, Konkurrenz/Crash-Konsistenz und Änderungen an verbindlichen Sicherheitsverträgen. Ein redaktioneller
   Nachzug bereits freigegebener Entscheidungen bleibt Terra-Arbeit. GPT-6 Luna/low erledigt exakt
