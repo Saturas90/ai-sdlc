@@ -14,6 +14,8 @@ Grundlagen (lesen, falls nicht mitgeliefert): `~/.claude/ai-sdlc/vorlagen/issue.
 Regeln:
 - Struktur exakt nach Vorlage: Problembeschreibung · Einordnung in den Gesamtkontext · Akzeptanzkriterien (überprüfbar) · Out of Scope · Offene Fragen (nur falls vorhanden, letzter Abschnitt).
 - Out of Scope: jeder Punkt referenziert ein konkretes zukünftiges Issue **oder** wird dauerhaft abgelehnt.
+- Fehler-Issue: Beschreibe das Fehlermuster, nicht die eine Fundstelle. Such es per Grep im ganzen Repo, trag die Fundstellen in `kontext.md` ein und formuliere die Akzeptanzkriterien für die ganze Klasse (`konventionen.md` › Nebenfunde und Folge-Issues).
+- Folge- und Sammel-Issues: Zeile `**Herkunft:**` ausfüllen; bei allen anderen Issues die Zeile löschen. Den vorhandenen Entwurf eines Sammel-Issues ausbauen: Jeder gelistete Fund wird ein Akzeptanzkriterium oder begründet abgelehnt, keiner entfällt still.
 - Setze „Architekturplan nötig: ja/nein“ bewusst und begründet.
 - Präzise, aber zugänglich. Keine Umsetzung, kein Code — nur das Issue.
 - Offene Fragen, die du beim Schreiben hast, gleich als `- [ ]` aufnehmen — sie werden vor dem ersten Review geklärt.

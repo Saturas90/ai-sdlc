@@ -18,5 +18,5 @@ Mit Terra/medium direkt routen, ohne parallele Rechercheagenten. Nur die gewähl
    - nicht integrierte Commits auf dem Issue-Branch (Arbeitsbaum-Modus) → `$implementieren` (integriert zuerst; bei `**Integration:** am Ende` erst nach dem letzten Schritt als Schlussintegration, vorher weiter mit dem nächsten offenen Schritt)
    - offene freigegebene Planschritte → `$implementieren`
    - vollständig implementiertes, noch nicht abgeschlossenes Issue (im Arbeitsbaum-Modus erst, wenn `wt status` den Branch als integriert zeigt) → `$abschluss`
-5. Die gewählte Skill-Phase anstoßen oder dem Nutzer eindeutig nennen. Niemals mehrere Phasen in einem Lauf überspringen.
-6. An jedem menschlichen Gate anhalten. Sind laut Projektplan alle Issues abgeschlossen, nichts verändern und den Projektabschluss melden.
+5. Die gewählte Skill-Phase anstoßen oder dem Nutzer eindeutig nennen. Niemals mehrere Phasen in einem Lauf überspringen. Einträge des Projektplans unter „Wartet auf Entscheidung“ dem Nutzer in einem Satz nennen; sie halten kein Issue auf.
+6. An jedem menschlichen Gate anhalten; ein Issue ohne Halt bis zum Abschluss bearbeitet nur `$autonom <KEY>`, das der Nutzer selbst aufruft. Sind laut Projektplan alle Issues abgeschlossen, nichts verändern und den Projektabschluss melden.

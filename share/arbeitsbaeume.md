@@ -25,7 +25,7 @@ Hauptcheckout (Abschnitt 7). Die Mechanik erledigt `wt` =
   S-Bugfix; vor dessen Start zeigt `git status --porcelain` im Hauptcheckout keine fremden Code-Pfade.
 - Im Hauptcheckout nie den Branch wechseln (`checkout`/`switch`), kein `stash`, `reset`, kein `restore`
   fremder Pfade, kein `git add -A`/`commit -a`. Commits dort nur über `wt commit` (Sperre, explizite
-  Dateiliste).
+  Dateiliste); einzige Ausnahme ist `git merge --ff-only` auf den geprüften Merge-Commit im Mandat (`/autonom … push`, dort „Push“).
 - Commits und Abhaken über `mechaniker`; selbst führt die Hauptsession nur `git rebase <hauptbranch>`,
   `rebase --continue`, `rebase --abort` und `git commit --amend` (Abschnitt 3, samt dem nötigen `git add`),
   `wt integrate` und `wt commit -Gate` aus.
@@ -50,7 +50,8 @@ benennen):
 5. `ExitWorktree(action: "keep")`; dann startet die Hauptsession selbst `wt integrate -Key <KEY>` im
    Hintergrund (`run_in_background`; nicht über `mechaniker` oder Monitor, deren Laufzeitgrenzen sind zu
    kurz). Integrationen laufen nacheinander; das Skript wartet auf die Sperre.
-6. Ergebnis nach Exitcode (Abschnitte 3 und 6); danach endet die Session.
+6. Ergebnis nach Exitcode (Abschnitte 3 und 6); danach endet die Session (im Mandat `/autonom` geht es mit der nächsten
+   Einheit bzw. Phase weiter).
 
 **Fortsetzung einer unterbrochenen Einheit:** Hat der Worktree uncommittete Einheitsarbeit und bestätigt der
 Mensch, dass dort keine Session läuft (Abschnitt 8), ohne `wt start`/`wt sync` direkt
@@ -98,7 +99,7 @@ Konflikt-Review und Fixcheck ist dann der stärkste der betroffenen Einheiten.
   Hauptbranch `nachpruefung` fährt. Sonst `EnterWorktree(path)`, neue Sicherung vom aktuellen HEAD
   (`review-gate.md` 2.5), die Gate-Fehler als Findings `G1`, `G2`, … ins Fix-Protokoll; Fix durch einen
   frischen Autor, gezielte Tests und schnelle Gates, Fixcheck nach `review-gate.md` Abschnitt 3 mit dem
-  Reviewer-Typ der Einheit (führt er zur Rücknahme eines Fixes, bleibt das Gate rot: Mensch). Dann
+  Reviewer-Typ der Einheit (führt er zur Rücknahme eines Fixes, bleibt das Gate rot: Mensch, im Mandat die Tabelle in `/autonom`). Dann
   `git commit --amend --no-edit -- <Fix-Dateien, ggf. kontext.md>` durch die Hauptsession (neue Dateien
   vorher `git add -N`; die Einheit bleibt ein Commit; mehrere Commits auf dem Branch: Gate-Fix-Commit und
   Reviewer-Typ nach Abschnitt 2), `ExitWorktree(keep)` und erneut `wt integrate`.

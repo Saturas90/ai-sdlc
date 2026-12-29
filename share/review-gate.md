@@ -7,7 +7,8 @@ Abbildung den Menschen; die Abbildung gehört ins Prüfpaket und in den „Stand
 Stufen des Projekts. Regelt die Projekt-CLAUDE.md
 Teile des Ablaufs selbst (z. B. Rundenumfang, Kaltreview, Freigabe vor Korrekturen), gilt jeweils diese
 Teilregel; alles Übrige hier gilt weiter. Abschnitte 1–5 gelten immer, Abschnitt 6 nach einem
-Rebase-Konflikt im Arbeitsbaum-Modus (`arbeitsbaeume.md`); die Workflow-Muster nur bei Prüftiefe M/L lesen —
+Rebase-Konflikt im Arbeitsbaum-Modus (`arbeitsbaeume.md`), Abschnitt 7 nur, wenn der Mensch das Gegenreview
+erlaubt hat; die Workflow-Muster nur bei Prüftiefe M/L lesen —
 bei einem bestrittenen Blocker in Stufe S auch Muster 1 und 3, vor der Lösch-Einheit eines Aufräum-Issues
 Muster 6.
 
@@ -49,6 +50,8 @@ allgemeine Gründlichkeitsvorgaben heben die Stufe nicht an.
      Regeln: „Korrektur nach Review“ in `konventionen.md`. Dann nächste Runde (Abschnitt 4). Das Artefakt
      **nicht** komplett neu erzeugen.
    - nur mittel/niedrig → **Gate erfüllt** → Abschnitt 3.
+   - **Nebenfunde** (eigene Liste der Reviewer, ohne Severity) zählen nicht für das Gate: „gleiches Fehlermuster“
+     sofort behandeln, alles andere nach `kontext.md` › Vertagt (`konventionen.md` › Nebenfunde und Folge-Issues).
    - Ein Vorrunden-Blocker mit Status unzureichend oder Regression bleibt offen und zählt für das Gate mit;
      maßgeblich ist die neu gemeldete Severity des verbleibenden Mangels (in M/L nach Verify), ohne neue Meldung
      die bisherige. Wurde sein Fix umgesetzt (Fix-Protokoll) und ist der Rest nur noch mittel/niedrig oder
@@ -63,9 +66,9 @@ allgemeine Gründlichkeitsvorgaben heben die Stufe nicht an.
    Ergebnis zurückgekommen, gibt es dafür kein Urteil — einmal wiederholen, sonst abbrechen und dem Menschen
    melden. Ein fehlendes Review ist nie „keine Findings“. Ausgefallene Verify-Stimmen regelt Muster 3 (das
    Finding hält).
-4. **Session-Wechsel mitten im Gate:** Am Ende jeder Runde und vor dem Fixcheck schreibt die Hauptsession
+4. **Session-Wechsel mitten im Gate:** Am Ende jeder Runde und vor Diff-Abgleich bzw. Fixcheck schreibt die Hauptsession
    „Stand“ in `kontext.md` (bzw. die dort verwiesene projekteigene Übergabe-Ablage): Gegenstand, Prüftiefe,
-   Runde, Gate-Schritt (Review / Korrektur / Fixcheck), offene Findings (als Tabelle oder Verweis auf eine
+   Runde, Gate-Schritt (Review / Korrektur / Diff-Abgleich / Fixcheck), offene Findings (als Tabelle oder Verweis auf eine
    Datei in der Gate-Ablage), Unterordner der jüngsten Sicherung, in Stufe L die Ordner der
    Mutationsergebnisse (Muster 6), vor einer Lösch-Einheit die Löschentscheidung (bleibt bis zu deren
    Commit), ggf. die Stufen-Abbildung und die max-Eskalation (ab Runde, gewählte Runden, Freigabe-Grundlage). Eine neue Session
@@ -103,21 +106,27 @@ Die Review-Schleife endet mit der Runde, die nur noch mittel/niedrig liefert:
    Review“ in `konventionen.md`; dort steht auch, welche Fixes nicht hierher gehören — sie werden gemeldet,
    standardmäßig vertagt und nur mit regulärer Runde umgesetzt). Bei seiner Rückgabe legt die Hauptsession
    `manifest-nach.txt` gleichen Formats in dieselbe Sicherung (Parallel-Check nach dem Fix-Durchgang).
-2. **Fixcheck statt Runde:** **ein** Spawn des Reviewer-Typs der Runde prüft nur den Fix-Diff — alle
-   Änderungen dieses Fix-Durchgangs gegen den gesicherten Stand, auch außerhalb des Gegenstands (Nahtstellen);
-   nicht dazu gehören Ablage-Dateien des Workflows (`kontext.md`, Gate-Ablage, Übergaben) und Änderungen
-   anderer Sessions. Änderungen unklarer Herkunft werden nie zurückgenommen, sondern dem Menschen gemeldet. Er
-   sucht neue Fehler, falsche Sachaussagen und Widersprüche zu freigegebenen Entscheidungen oder
-   Nachbarstellen. Kein Re-Scan, keine Linsen, kein Verify. Er gibt Befunde und eine Zuordnungsliste zurück:
+2. **Diff-Abgleich statt Runde:** Die Hauptsession liest den Fix-Diff und ordnet jede Änderung über das
+   Fix-Protokoll einem umgesetzten Finding zu (Regeln und Folgen unten). Fix-Diff sind alle Änderungen dieses
+   Fix-Durchgangs gegen den gesicherten Stand, auch außerhalb des Gegenstands (Nahtstellen); nicht dazu gehören
+   Ablage-Dateien des Workflows (`kontext.md`, Gate-Ablage, Übergaben) und Änderungen anderer Sessions. Der
+   Abgleich ist kein Review und bewertet die Fixes nicht neu; fällt dabei ein fehlerhafter Fix auf, zählt das
+   als Befund ab mittel. Änderungen unklarer Herkunft werden nie zurückgenommen, sondern dem Menschen gemeldet.
+
+   **Fixcheck** zusätzlich nur bei Prüftiefe L und für Fixes nach roter Gate-Kette (Findings `G1`, `G2`, …):
+   **ein** Spawn des Reviewer-Typs der Runde prüft denselben Fix-Diff auf neue Fehler, falsche Sachaussagen und
+   Widersprüche zu freigegebenen Entscheidungen oder Nachbarstellen. Kein Re-Scan, keine Linsen, kein Verify. Er
+   gibt Befunde und eine Zuordnungsliste zurück:
    - **Zuordnung:** jede Änderung im Fix-Diff (zusammenhängende geänderte Zeilen) → Finding-ID(s) oder „ohne
      Auftrag“. Stellen, die das Fix-Protokoll nicht nennt (z. B. eine vergessene Nahtstelle), zählen zum Fix
      dieser Finding-ID, sofern das Protokoll das Finding als umgesetzt führt; eine Änderung zu einem
      abgelehnten oder gemeldeten Finding gilt als „ohne Auftrag“. Die Hauptsession gleicht Liste und Diff ab:
      Fehlt eine Änderung in der Liste, gilt sie als „ohne Auftrag“; zugeordnete Stellen trägt sie ins
-     Protokoll nach.
+     Protokoll nach. Ohne Fixcheck ordnet sie selbst nach diesen Regeln zu.
    - **Befunde:** je Befund die Finding-ID des verursachenden Fixes (auch an einer Nachbarstelle, die der Fix
      verursacht hat), „ohne Auftrag“ (Befund in einer Änderung ohne Auftrag) oder „außerhalb der Fixes“ — das
-     sind nur Befunde an Stellen, die keine Änderung im Fix-Diff verursacht hat.
+     sind nur Befunde an Stellen, die keine Änderung im Fix-Diff verursacht hat, wohl aber der Gegenstand selbst;
+     ein Mangel, den auch der Gegenstand nicht verursacht hat, ist ein Nebenfund.
 
    Folgen (zurückgenommen wird nur bei klarer Herkunft, letzter Absatz dieses Punkts):
    - Änderung ohne Auftrag → der Erzeuger nimmt sie auch ohne Befund auf den gesicherten Stand zurück, nur
@@ -149,17 +158,20 @@ Die Review-Schleife endet mit der Runde, die nur noch mittel/niedrig liefert:
    auch „ohne Auftrag“) geht in die Freigabe-Anfrage. Vertagtes steht in `kontext.md` › Vertagt (eine Zeile je
    Finding mit Ziel) und geht beim Abschluss in die Zusammenfassung.
 
-Jeder Blocker-Fix wird damit weiter von einer regulären Runde geprüft; nur Mittel/Niedrig-Fixes laufen über
-den Fixcheck.
+Jeder Blocker-Fix wird damit weiter von einer regulären Runde geprüft. Mittel/Niedrig-Fixes sichern
+Diff-Abgleich, Tests und Gate-Kette, in Stufe L zusätzlich der Fixcheck. **Rückweg:** Gehen in vier Wochen zwei
+Gate-Fixes oder Bugs auf einen Mittel/Niedrig-Fix zurück, den kein Fixcheck gesehen hat, dem Menschen
+vorschlagen, ihn für die betroffene Stufe wieder einzuführen (Messbasis: `tools/README.md`).
 
 ## 4. Folgerunden und Konvergenz
 
-- **Umfang:** Runde 1 und 2 sind volle Kaltreviews: Vorrunden-Findings verifizieren (erledigt /
-  unzureichend / Regression), dann vollständiger Re-Scan des Gegenstands samt Nachbarn, zitierte Fakten
-  gegen Code bzw. Quelle. Ab Runde 3 **Delta:** Vorrunden-Blocker und der Fix-Diff samt Nahtstellen (gleiche
-  Regel an anderen Stellen, Aufrufer, Verweise). Kamen seit der Vorrunde neuer Scope, neue
+- **Umfang:** Runde 1 ist immer ein voller Kaltreview: der ganze Gegenstand samt Nachbarn, zitierte Fakten
+  gegen Code bzw. Quelle. Ab Runde 2 **Delta:** Vorrunden-Findings verifizieren (erledigt / unzureichend /
+  Regression), dann den Fix-Diff samt Nahtstellen prüfen (gleiche Regel an anderen Stellen, Aufrufer, Verweise,
+  in Dokumenten jede Stelle, die sich auf die geänderte stützt); neue Fakten auch hier gegen Code bzw. Quelle.
+  Kamen seit der Vorrunde neuer Scope, neue
   Akzeptanzkriterien, Verträge oder normative Klauseln oder Entscheidungen des Menschen hinzu, prüft die
-  Runde diese Teile voll wie in Runde 1, samt Nahtstellen zum Rest. Die Mutationsphase in Stufe L läuft schon
+  Runde diese Teile voll wie in Runde 1, samt Nahtstellen zum Rest. Auch die Mutationsphase in Stufe L läuft
   ab Runde 2 als Delta (Muster 6).
 - **Konvergenz-Stopp:** Bestätigt Runde 3 oder eine spätere Runde noch Blocker, nicht weiter feilen. Dem
   Menschen einen Konvergenzbericht vorlegen (je Runde erhoben / bestätigt / widerlegt, Anteil Regressionen
@@ -186,11 +198,11 @@ den Fixcheck.
 
 ## 5. Freigabe
 
-- **Planungsartefakte:** Prüftiefe, Runden, Ergebnis der letzten Runde, Fixcheck und Fix-Protokoll kurz
+- **Planungsartefakte:** Prüftiefe, Runden, Ergebnis der letzten Runde, ggf. Fixcheck und Fix-Protokoll kurz
   nennen (offene Mittel/Niedrig und Vertagtes auflisten), dann um explizite Freigabe bitten — bei stehender
-  Freigabe (`konventionen.md`) direkt freigeben. Erst danach weiter.
+  Freigabe oder Mandat (`konventionen.md`) direkt freigeben. Erst danach weiter.
 - **Impl-Einheiten:** kein Human-Gate pro Einheit. Nach erfülltem Gate und abgeschlossenem Abschnitt 3
-  (Fixcheck, Rücknahmen, Tests grün, keine offene Meldung „unklare Herkunft“) und grüner Gate-Kette (ggf.
+  (Diff-Abgleich, ggf. Fixcheck, Rücknahmen, Tests grün, keine offene Meldung „unklare Herkunft“) und grüner Gate-Kette (ggf.
   Drift-Prüfung, `konventionen.md` › Drift-Prüfung) abhaken + committen (an `mechaniker` (haiku) delegieren);
   im Arbeitsbaum-Modus ohne Kette auf dem Issue-Branch, danach Integration nach `arbeitsbaeume.md` Abschnitt 2
   (bei „am Ende“ erst nach der letzten Einheit).
@@ -208,6 +220,24 @@ Hauptsession committet per `git commit --amend --no-edit -- <Dateien>`, bei mehr
 `mechaniker` als eigenen Commit `<KEY>: Konfliktkorrektur`), erneut prüfen; Sachkonflikt (zwei unvereinbare
 Absichten) → Mensch. Ergebnis ins Fix-Protokoll.
 Ein Rebase ohne Konflikt braucht kein Review.
+
+## 7. Gegenreview durch einen anderen Hersteller (Pilot, opt-in)
+
+Nur in Stufe L, nur in Runde 1 und nur, wenn der Mensch es für das Projekt erlaubt hat (Projekt-CLAUDE.md,
+gespeicherte Nutzervorgabe oder in der Session): Gegenstand und Kontext gehen dabei an einen anderen Anbieter.
+Das Gegenreview ersetzt eine der höchstens 4 Linsen und übernimmt deren Leitfrage. Die Hauptsession schreibt den
+Auftrag (Prüfpaket nach 2.1, Leitfrage, Rückgabeformat der Reviewer-Agenten) in eine Datei der Gate-Ablage und
+startet es neben dem Workflow im Hintergrund, aus Git Bash:
+
+```bash
+codex exec --ephemeral --no-subagents -s read-only -C "<Arbeitsbaum>" -m gpt-6.3-astra --effort xhigh \
+  -o "<Gate-Ablage>/<gegenstand>-r1-gegenreview.md" - < "<Gate-Ablage>/<gegenstand>-r1-gegenreview-auftrag.md"
+```
+
+Seine Blocker prüfen Stimmen nach Muster 3, danach zählen sie wie die der anderen Linsen. Ist `codex` nicht
+aufrufbar oder das Ergebnis ungültig, übernimmt `reviewer-kritisch` die Linse; das ist nie „keine Findings“. Nach
+der Runde hält die Hauptsession in `kontext.md` › Vertagt in einer Zeile fest, welche bestätigten Findings nur das
+Gegenreview fand und welche widerlegt wurden; der Abschluss übernimmt sie in die Zusammenfassung. Nach zehn Läufen entscheidet der Mensch anhand dieser Zeilen, ob es bleibt.
 
 ## Workflow-Muster (Prüftiefe M/L)
 
@@ -233,7 +263,8 @@ Verbrauchsauswertung gruppiert danach.
    explizit setzen und per `log()` begründen. Skripte leiten „Blockierend“ aus den Severities ab. Neue oder
    geänderte Agenten wirken erst nach einem Session-Neustart; ist ein `agentType` unbekannt, bricht das
    Skript ab statt auf einen anderen Typ auszuweichen.
-2. **Linsen schlank.** Jede Linse mit eigener Leitfrage; ab Runde 2 ist eine davon die Vorrunden-Linse.
+2. **Linsen schlank.** Jede Linse mit eigener Leitfrage; ab Runde 2 (Delta) genügt in M eine Linse, in L
+   genügen zwei, eine davon ist die Vorrunden-Linse.
    Vorrunden-Infos als kompakte Tabelle (ID, Datei:Zeile, ein Satz, Status), keine Berichtsdateien. Große
    Gegenstände nach Dateien auf die Linsen verteilen, statt jede Linse alles lesen zu lassen; Normdokumente
    nur abschnittsweise. Fokussiert arbeiten (Richtwert ≤ 30 Turns je Linse). Vor dem Verify nichts
@@ -262,8 +293,9 @@ Verbrauchsauswertung gruppiert danach.
    Volllektüre nur mit Begründung. Schema je Finding: `{id, haelt, severity, beleg (Datei:Zeile),
    begruendung (≤ 3 Sätze), dublette_von?}`, im Bündel als Liste `urteile`.
 5. **Rückgabe kompakt.** Das Skript gibt nur bestätigte Findings (ID, Severity, Datei:Zeile, Titel
-   ≤ 120 Zeichen, Maßnahme ≤ 2 Sätze) und Zähler je Severity (erhoben / bestätigt / widerlegt) zurück —
-   keine Rohstimmen, keine Linsentexte. Beim Fixcheck je Befund zusätzlich die Kennzeichnung (Finding-ID, „ohne Auftrag“ oder „außerhalb
+   ≤ 120 Zeichen, Maßnahme ≤ 2 Sätze), Zähler je Severity (erhoben / bestätigt / widerlegt) und die Nebenfunde
+   (Datei:Zeile, Wirkung in einem Satz, ggf. „gleiches Fehlermuster“; dedupliziert, ohne Severity und Verify)
+   zurück — keine Rohstimmen, keine Linsentexte. Beim Fixcheck je Befund zusätzlich die Kennzeichnung (Finding-ID, „ohne Auftrag“ oder „außerhalb
    der Fixes“) und die Zuordnungsliste (Änderung → Finding-ID(s) oder „ohne Auftrag“, ohne Severity).
 6. **Mutationsphase** (Stufe L zusätzlich zu den Linsen bzw. auf Wunsch; vor jeder Lösch-Einheit eines
    Aufräum-Issues unabhängig von der Stufe). In Stufe L wählt der `mutations-pruefer` die Mutationen nur in

@@ -3,6 +3,7 @@
 > Verfasst von einem Fachexperten, formuliert für Einsteiger verständlich.
 
 **Architekturplan nötig:** ja / nein
+**Herkunft:** aus <KEY>, Generation <n> <!-- nur Folge-Issues und Sammel-Issues (Generation 1), sonst Zeile löschen -->
 **Status:** Entwurf
 <!-- Erst nach menschlicher Freigabe zu "**Status:** Freigegeben" ändern. -->
 

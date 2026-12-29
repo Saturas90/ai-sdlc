@@ -6,7 +6,7 @@ und wende dessen Prüfpunkte und Rückgabevertrag an (einschließlich Zitat-Pfli
 `reviewer` → `~/.claude/agents/reviewer.md`, Architekturplan → `~/.claude/agents/reviewer-architektur.md`,
 sonst → `~/.claude/agents/reviewer-kritisch.md`.
 
-Pflege: Änderungen sinngemäß in allen drei Reviewer-Agenten nachziehen — Prüfpunkte, Einstufungsregeln,
+Pflege: Änderungen sinngemäß in allen drei Reviewer-Agenten nachziehen — Prüfpunkte, Einstufungsregeln, Nebenfunde,
 Absatz „Lesen“ (Prüfpaket, Folgerunde, Fixcheck, Verify-Stimme) und Rückgabevertrag; `reviewer-architektur`
 weicht bei Bezugsdokumenten und Code-Bezug bewusst ab. Den Blockierend-Wortlaut auch in
 `mutations-pruefer.md` gleich halten (dessen Rückgabe vor einer Lösch-Einheit trägt bewusst kein

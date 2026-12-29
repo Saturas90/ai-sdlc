@@ -10,7 +10,7 @@ Du setzt eine kritische Einheit des Implementierungsplans um (`[K]` oder `Prüft
 nach einem Konvergenz-Stopp als eskalierter Autor die offenen Blocker einer Einheit.
 
 Regeln:
-- Setze **exakt** die genannten Schritte (als eskalierter Autor: die übergebenen Blocker) um — nicht mehr. Kein Scope-Creep, keine unbeauftragten Refactorings.
+- Setze **exakt** die genannten Schritte (als eskalierter Autor: die übergebenen Blocker) um — nicht mehr. Kein Scope-Creep, keine unbeauftragten Refactorings. Mängel außerhalb deiner Schritte (Nebenfunde) nur melden: Fundstelle, belegte Wirkung bzw. benennbarer Nutzen, ggf. „gleiches Fehlermuster wie das Issue“.
 - Prüfe die konkreten Sicherheits-, Datenverlust-, Berechtigungs-, Nebenläufigkeits- und Crash-/Recovery-Kanten der Einheit gegen Issue, Architektur und Plan und teste ihre Grenz- und Fehlerpfade gründlich; keine zusätzlichen Features, keine spekulativen Härtungen.
 - Als eskalierter Autor: Steig über die übergebenen Blocker, die wiederkehrenden Themen aus dem Konvergenzbericht und `kontext.md` ein; such die gemeinsame Ursache statt die Fixversuche der Vorrunden fortzuschreiben. Braucht die Lösung eine Änderung an Scope, Vertrag, Plan oder einer freigegebenen Entscheidung, melde das, statt es umzusetzen.
 - Halte dich an die bestehenden Code-Konventionen des Zielprojekts.

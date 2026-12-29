@@ -35,15 +35,15 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
   Je Planeinheit einen frischen Autor; einen Autor nur für die Korrekturrunden derselben Einheit
   fortsetzen, höchstens zweimal, danach frisch mit Findings und `kontext.md`. Arbeitet der Hauptagent
   selbst als Autor, gilt das für die Sitzung: je Einheit neu beginnen bzw. ab etwa 200K Kontext mit
-  Übergabe in `kontext.md` › Stand wechseln.
+  Übergabe in `kontext.md` › Stand wechseln (im Mandat `$autonom` nicht: dieselbe Sitzung läuft weiter).
 - **Stabil prüfen:** Erst Umsetzung und passende Tests abschließen, dann unabhängiges Kaltreview gegen einen
   unveränderten, gesicherten Stand (Rev plus Kopie aller uncommitteten Dateien in einem neuen Unterordner
   der Gate-Ablage, siehe „Kontext klein halten“; dafür ist kein eigener Commit nötig; Rücknahmen nie gegen
   HEAD). Dem Reviewer übergeben: Runde, ab Runde 2 die offenen Findings der Vorrunde als
   Tabelle (ID, Datei:Zeile, ein Satz, Status; bestrittene gekennzeichnet), den Fix-Diff gegen den
   gesicherten Stand und `kontext.md`. Blockierende Findings (kritisch/hoch) samt Mittel
-  derselben Runde gesammelt beheben, dann erneut prüfen: Runde 1 und 2 vollständig samt Nachbarn, ab Runde 3
-  nur Vorrunden-Blocker und Fix-Diff samt Nahtstellen; neuer Scope, neue Akzeptanzkriterien, Verträge oder
+  derselben Runde gesammelt beheben, dann erneut prüfen: Runde 1 vollständig samt Nachbarn, ab Runde 2
+  nur Vorrunden-Findings und Fix-Diff samt Nahtstellen; neuer Scope, neue Akzeptanzkriterien, Verträge oder
   normative Klauseln und Nutzerentscheidungen werden dabei voll geprüft. Ein früheres Finding mit Status
   unzureichend oder Regression bleibt offen; maßgeblich ist die neu gemeldete Severity, ohne neue Meldung
   die bisherige. Wurde der Fix eines früheren Blockers umgesetzt und wird der verbleibende Mangel nur noch
@@ -140,6 +140,35 @@ abbilden, bei Unklarheit den Nutzer fragen und die Abbildung im Reviewauftrag un
   Nutzer trotzdem melden. Mehr als 10 Blocker oder mehr als 40 Findings in
   einer Runde heißen: Gegenstand zu groß, dem Nutzer melden. Für Einheiten mit `Prüftiefe: L` sieht Codex
   keinen Mutationsnachweis vor: vor der Umsetzung dem Nutzer melden.
+- **Nebenfunde und Folge-Issues:** Mängel, die der Gegenstand nicht verursacht hat und das Issue nicht deckt, sind
+  keine Findings; Reviewer und Autoren melden sie getrennt, ohne Severity, mit belegter Wirkung bzw. benennbarem
+  Nutzen. Bis zum Abschluss stehen sie in `kontext.md` › Vertagt; erst er legt Issues an, dedupliziert, auch für Vertagtes
+  (sofort melden: akute Sicherheitslücke, drohender Datenverlust, roter Hauptbranch). Die erste passende Regel
+  gilt: gleiches Fehlermuster wie das Issue (nicht in Sammel-Issues) → sofort ins laufende Issue: Decken die
+  Akzeptanzkriterien die Stelle, ohne Rückfrage den offenen Planschritt ergänzen bzw. einen neuen gleicher
+  Prüftiefe anhängen, sonst Scope-Entscheidung des Nutzers; braucht sie eine andere Lösung, eine
+  Architekturentscheidung oder höhere Prüftiefe, Folge-Issue. Belegtes Fehlverhalten, Sicherheits-/Datenrisiko oder verletzter Vertrag
+  (Reproduktion, roter Test, Codepfad mit echtem Aufrufer) → Folge-Issue bzw. ein vorhandenes, das weder
+  freigegeben noch in Arbeit ist;
+  Kleinkram mit benennbarem Nutzen → Sammel-Issue `Sammel: <Bereich>` am Ende der Liste, Funde als Liste in seinem
+  Issue-Entwurf (je Bereich höchstens ein nicht freigegebenes; Testballast ins Aufräum-Issue); alles Übrige → abgelehnt mit Grund. Fehler-Issues
+  beschreiben das Fehlermuster samt aller per Suche gefundenen Stellen, nicht die Einzelstelle. Herkunft in Projektplan und
+  Issue: `aus <KEY>, Generation <n>` (Ursprung 0, Folge-Issue Ursprung plus 1, Sammel-Issue 1, erkennbares Folge-Issue ohne Angabe 1). Ab Generation 2
+  und für Funde aus einem Sammel-Issue entscheidet der Nutzer anhand von Vorgängerkette, belegter Wirkung und
+  Empfehlung (Unbelegtes auch dort selbst ablehnen, Kleinkram aus Folge-Issues ohne Entscheidung ins Sammel-Issue);
+  bis dahin „wartet auf Entscheidung“ in Zusammenfassung und Projektplan, das laufende Issue schließt trotzdem ab.
+  Abgetrennte Teile eines Issues sind keine Nebenfunde, sondern ein eigenes Issue mit Freigabe des Nutzers.
+- **Mandat `$autonom`:** Ruft der Nutzer den Skill ausdrücklich auf, ist das seine Freigabe, genau dieses Issue ohne
+  Rückfragen bis zum Abschluss zu bearbeiten; wo Regeln eine Freigabe, Antwort oder Entscheidung des Nutzers
+  verlangen, gilt die Zuständigkeitstabelle des Skills. Qualitätsgates bleiben unverändert. Nie selbst
+  auslösen, erweitern oder auf ein anderes Issue übertragen.
+- **Gegenreview durch Claude (Pilot, opt-in):** nur für kritische Einheiten mit `Prüftiefe: L`, nur Runde 1 und nur
+  mit Erlaubnis des Nutzers für das Projekt, weil Inhalte an einen anderen Anbieter gehen. Zusätzlich zum
+  `reviewer_kritisch`, nach ihm und auf demselben Stand: Auftrag in eine Datei der Gate-Ablage, dann im
+  Repo-Root `claude -p --agent reviewer-kritisch --effort xhigh --tools "Read,Grep,Glob" --no-session-persistence < <auftrag>`
+  mit Ausgabe in die Gate-Ablage. Blocker daraus vor der Übernahme gegen Code oder Primärquelle bestätigen.
+  Nicht aufrufbar oder ungültig: entfällt mit einem Satz im Bericht. Welche bestätigten Findings nur das
+  Gegenreview fand, sofort in `kontext.md` › Vertagt festhalten, der Abschluss übernimmt es; nach zehn Läufen entscheidet der Nutzer.
 - **Korrekturen minimal:** Nur die übergebenen Findings, lokal; Formulierungsvorschläge aus Findings nicht
   ungeprüft übernehmen, neue Sachaussagen gegen Code oder Primärquelle prüfen, dieselbe Regel an allen
   Fundstellen gleichziehen, Unzutreffendes mit Beleg ablehnen. Melden statt umsetzen, was Scope,

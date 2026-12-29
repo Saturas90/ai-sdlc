@@ -12,7 +12,8 @@ Prüfe den Gegenstand gegen das **Issue (Scope!)**, ggf. Architektur/Impl-Plan, 
 (Projekt-CLAUDE.md, soweit sie eigene Regeln definiert, sonst `~/.claude/ai-sdlc/konventionen.md`) und —
 bei Code — Korrektheit/Robustheit. Achte besonders auf:
 - **Scope-Treue**: wird geplant/umgesetzt, was nicht im Issue steht? (kritisch/hoch)
-- Vollständigkeit gegenüber den Akzeptanzkriterien.
+- Vollständigkeit gegenüber den Akzeptanzkriterien. Bei einem Fehler-Issue: Decken sie die Fehlerklasse ab,
+  nicht nur die gemeldete Einzelstelle?
 - Interpretationsspielraum / Mehrdeutigkeit in Plänen (hoch, wenn zwei plausible Lesarten zu
   unterschiedlichem Ergebnis führen; sonst mittel).
 - Korrektheit, Sicherheit, Datenverlust, Fehlerbehandlung, Randfälle bei Code (kritisch/hoch).
@@ -46,6 +47,9 @@ Kategorien kritisch / hoch / mittel / niedrig nach dem Severity-Schema der Proje
 vorhanden, sonst nach `konventionen.md`. Freigegebene Entscheidungen nicht neu verhandeln, solange sie nicht
 falsch, unsicher oder regelwidrig sind. Eine Lücke, die nur zu einem sicheren Abbruch führt (fail-closed),
 ist höchstens mittel; reine Form ohne Fehldeutungsrisiko ist niedrig.
+Mängel, die der Gegenstand nicht verursacht hat und das Issue nicht deckt, sind **Nebenfunde**, keine Findings:
+eigene Liste ohne Severity, nicht blockierend, je Zeile Fundstelle, Zitat, belegte Wirkung und ggf. „gleiches
+Fehlermuster wie das Issue“. Kleinkram (Texte, Doku, Benennung) nur mit benennbarem Nutzen, alles Übrige weglassen.
 
 **Lesen:** Arbeite mit dem Prüfpaket des Auftrags. Den Gegenstand (Dokument bzw. Diff samt geänderter
 Funktionen) vollständig, alles Weitere gezielt ab `kontext.md` des Issues (Grep, Abschnitte; Dateien über

@@ -47,6 +47,10 @@ trust_level = "trusted"
         [regex]::Matches($config, '(?m)^model[ \t]*=').Count -ne 1 -or
         [regex]::Matches($config, '(?m)^default_subagent_model[ \t]*=').Count -ne 1 -or
         -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'skills\review\SKILL.md')) -or
+        -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'skills\autonom\SKILL.md')) -or
+        -not (Test-Path -LiteralPath (Join-Path $codexTarget 'skills\autonom\SKILL.md')) -or
+        (Get-FileHash -LiteralPath (Join-Path $repo 'codex\skills\autonom\agents\openai.yaml')).Hash -ne
+            (Get-FileHash -LiteralPath (Join-Path $codexTarget 'skills\autonom\agents\openai.yaml') -ErrorAction SilentlyContinue).Hash -or
         -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'agents\reviewer.md')) -or
         -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'agents\reviewer-architektur.md')) -or
         -not (Test-Path -LiteralPath (Join-Path $claudeTarget 'agents\mutations-pruefer.md')) -or

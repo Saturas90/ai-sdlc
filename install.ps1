@@ -195,6 +195,11 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'codex\agents') -F
 foreach ($directory in Get-ChildItem -LiteralPath (Join-Path $repo 'codex\skills') -Directory) {
     # Codex erkennt verlinkte Skill-Verzeichnisse, überspringt aber SKILL.md-Dateilinks.
     Install-CodexFile (Join-Path $directory.FullName 'SKILL.md') (Join-Path $codexRoot "skills\$($directory.Name)\SKILL.md") -ForceCopy
+    # Optional: Aufrufregeln des Skills (z. B. kein Aufruf durch das Modell).
+    $skillPolicy = Join-Path $directory.FullName 'agents\openai.yaml'
+    if (Test-Path -LiteralPath $skillPolicy) {
+        Install-CodexFile $skillPolicy (Join-Path $codexRoot "skills\$($directory.Name)\agents\openai.yaml") -ForceCopy
+    }
 }
 # Codex liest ~/.claude nicht; Arbeitsbaum-Regel und Werkzeuge brauchen deshalb eigene Kopien bzw. Links.
 Install-CodexFile (Join-Path $repo 'codex\arbeitsbaeume.md') (Join-Path $codexRoot 'ai-sdlc\arbeitsbaeume.md')

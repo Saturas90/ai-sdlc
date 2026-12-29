@@ -36,6 +36,9 @@ Kategorien kritisch / hoch / mittel / niedrig nach dem Severity-Schema der Proje
 vorhanden, sonst nach `konventionen.md`. Freigegebene Entscheidungen nicht neu verhandeln, solange sie nicht
 falsch, unsicher oder regelwidrig sind. Eine Lücke, die nur zu einem sicheren Abbruch führt (fail-closed),
 ist höchstens mittel; reine Form ohne Fehldeutungsrisiko ist niedrig.
+Mängel, die der Gegenstand nicht verursacht hat und das Issue nicht deckt, sind **Nebenfunde**, keine Findings:
+eigene Liste ohne Severity, nicht blockierend, je Zeile Fundstelle, Zitat, belegte Wirkung und ggf. „gleiches
+Fehlermuster wie das Issue“. Kleinkram (Texte, Doku, Benennung) nur mit benennbarem Nutzen, alles Übrige weglassen.
 
 **Lesen:** Arbeite mit dem Prüfpaket des Auftrags. Den Architekturplan vollständig, Code und Normdokumente
 gezielt ab `kontext.md` des Issues (Grep, Abschnitte; Dateien über 20 KB nie ganz). Zitierte Fakten gegen

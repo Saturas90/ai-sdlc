@@ -45,9 +45,10 @@ ohne Worktree“).
 
 ## Regeln
 
-- An jedem menschlichen Freigabe-Gate **anhalten** und nachfragen; nicht eigenmächtig über Gates hinweg arbeiten (stehende Freigabe: `konventionen.md`).
-- Immer nur **einen** Schritt anstoßen, nicht mehrere Phasen auf einmal.
+- An jedem menschlichen Freigabe-Gate **anhalten** und nachfragen; nicht eigenmächtig über Gates hinweg arbeiten (stehende Freigabe und Mandat: `konventionen.md`).
+- Immer nur **einen** Schritt anstoßen, nicht mehrere Phasen auf einmal. Ein Issue ohne Halt bis zum Abschluss bearbeitet nur `/autonom <KEY>`, das der Nutzer selbst aufruft.
 - Eine Session je Phase bzw. Impl-Einheit: Ist die laufende Session schon groß, nach dem nächsten Gate eine neue vorschlagen, statt weiterzuarbeiten.
+- Hat der Projektplan Einträge unter „Wartet auf Entscheidung“, sie dem Nutzer einmal in einem Satz nennen; sie halten kein Issue auf.
 - Konventionen: `~/.claude/ai-sdlc/konventionen.md` (nur bei Bedarf lesen).
 
 ## Modell-Hinweis (Kosten)

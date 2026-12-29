@@ -62,6 +62,28 @@ Wird nach `~/.claude/` und `~/.codex/` installiert und dann in **anderen** Proje
   `reviewer_kritisch` und die Codex-Skills `implementieren` und `abschluss`. Schalter, Schlusszeile
   `TESTQUOTE:` und Standardwerte (Schwelle 2,5, Mindestumfang 30) in Skript, Regeln und Smoke-Test gleich
   halten — bei Änderungen alle mitziehen.
+- **Reviewrunden und Fixcheck:** Claude-Regel in `share/review-gate.md` Abschnitte 3 und 4 (Gegenreview: Abschnitt 7),
+  Codex-Regel in `codex/AGENTS.md` „Stabil prüfen“ und „Abschluss ohne Bestätigungsrunde“ (Codex hat keinen Fixcheck;
+  „Gegenreview durch Claude“). Kurzfassungen tragen die Claude-Skills `abschluss`, `architektur`, `impl-plan`,
+  `implementieren`, `issue` und `projektplan`, die drei Reviewer (Absatz „Lesen“), `konventionen.md` (Korrektur nach
+  Review, stehende Freigabe), `arbeitsbaeume.md` (Abschnitt 2, Fall 11), `share/review-checkliste.md`,
+  `share/tools/README.md` (Messbasis), die Vorlagen `kontext.md` und `zusammenfassung.md`, das README,
+  `codex/arbeitsbaeume.md` (Fall 11), die Codex-Rollen `reviewer` und `reviewer_kritisch` und die Codex-Skills
+  `review` und `implementieren` — bei Änderungen alle mitziehen.
+- **Nebenfunde und Folge-Issues:** Claude-Regel in `share/konventionen.md`, Codex-Regel vollständig in
+  `codex/AGENTS.md`. Kurzfassungen tragen die drei Reviewer, `implementierer`, `implementierer-kritisch`,
+  `issue-autor`, `review-gate.md` (2.2, Abschnitt 3, Muster 5), `share/review-checkliste.md`, `share/tools/README.md`,
+  die Skills `issue`, `implementieren`, `abschluss` und `naechster-schritt`, die Vorlagen `issue.md`, `kontext.md`,
+  `projektplan.md` und `zusammenfassung.md`, das README, die Codex-Rollen `reviewer`, `reviewer_kritisch`,
+  `implementierer`, `implementierer_kritisch` und `issue_autor` und die Codex-Skills `issue`, `implementieren`,
+  `abschluss` und `naechster-schritt` — bei Änderungen alle mitziehen.
+- **Mandat (`autonom`):** Regeln vollständig in `.claude/skills/autonom/SKILL.md` und
+  `codex/skills/autonom/SKILL.md` (Tabelle, Push, Fertig-Kriterien und Schlusszeile gleich halten, Unterschied nur: Codex
+  fährt vor dem Push immer die volle Kette; beide tragen auch Regeln aus Arbeitsbaum-Modus, Gate-Zeitpunkte und
+  max-Eskalation; nur der Nutzer löst ihn aus: `disable-model-invocation` bzw. `agents/openai.yaml`). Verweise tragen `konventionen.md`
+  (Freigabe-Prinzip, Marker, Sessions, Offene Fragen, Drift-Prüfung), `review-gate.md` 5, beide `arbeitsbaeume.md`, die Skills
+  `issue`, `architektur`, `impl-plan`, `implementieren`, `abschluss` und `naechster-schritt`, die Vorlagen `kontext.md`
+  und `zusammenfassung.md`, `codex/AGENTS.md`, die Codex-Skills `implementieren`, `abschluss` und `naechster-schritt` und das README.
 - Nach Änderungen: `install.ps1` erneut ausführen. Codex-Dateien mit abweichendem Inhalt
   werden vorher unter `~/.codex/ai-sdlc-backups/` gesichert, eigene Dateien in kopierten
   Claude-Verzeichnissen unter `~/.claude/ai-sdlc-backups/`.

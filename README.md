@@ -52,7 +52,8 @@ Codex bietet zusätzlich `$init-reading` für eine kurze Bestandsaufnahme.
 | `/impl-plan`       | Implementierungsplan mit abhakbaren Schritten |
 | `/implementieren`  | Plan schrittweise umsetzen, je Einheit Review + Commit |
 | `/review`          | Eigenständiges Review (kritisch/hoch/mittel/niedrig) |
-| `/abschluss`       | Zusammenfassung + Scope-Abgleich |
+| `/abschluss`       | Zusammenfassung + Scope-Abgleich, Folge-Issues zuordnen |
+| `/autonom <KEY>`   | Ein Issue ohne Rückfragen bis zum Abschluss bearbeiten, mit `push` auch veröffentlichen |
 
 ### Ablage im Zielprojekt
 
@@ -72,13 +73,17 @@ nächste Session. Jeder Agent steigt dort ein, statt das Projekt erneut zu durch
 - **Prüftiefe** je Gegenstand: **S** = ein Reviewer (Projektplan, Issue, Plan ohne `[K]`, normale
   Einheit, Zusammenfassung), **M** = Workflow mit ≤ 2 Linsen (Architektur, `[K]`), **L** = ≤ 4 Linsen +
   Mutation (im Plan markiert; ab Runde 2 nur Delta). Verifiziert werden nur Blocker, Verifizierer stufen nie hoch.
-- **Keine Bestätigungsrunde (Claude Code):** Liefert eine Runde nur mittel/niedrig, werden diese eingearbeitet und
-  nur ihr Diff per **Fixcheck** (ein Agent) geprüft; ein fehlerhafter Fix wird zurückgenommen.
-  Folgerunden: Runde 1–2 voller Kaltreview, ab Runde 3 Delta; Runde 3 mit Blockern ⇒ Entscheidung des
-  Menschen (Konvergenz-Stopp), bei Impl-Einheiten mit der max-Eskalation als Option.
+- **Keine Bestätigungsrunde (Claude Code):** Liefert eine Runde nur mittel/niedrig, werden diese eingearbeitet;
+  die Hauptsession gleicht den Diff mit dem Fix-Protokoll ab (**Diff-Abgleich**). Einen **Fixcheck** durch einen
+  Reviewer gibt es nur noch bei `Prüftiefe: L` und für Fixes nach roter Gate-Kette; ein fehlerhafter Fix wird
+  zurückgenommen. Folgerunden: Runde 1 voller Kaltreview, ab Runde 2 Delta; Runde 3 mit Blockern ⇒ Entscheidung
+  des Menschen (Konvergenz-Stopp), bei Impl-Einheiten mit der max-Eskalation als Option.
 - **Offene Fragen** stehen am Ende und werden — soweit schon im Entwurf — **vor** dem ersten Review beantwortet.
 - **Out of Scope** referenziert ein zukünftiges Issue _oder_ wird dauerhaft abgelehnt.
 - **Kein Scope-Creep**; der Abschluss gleicht Issue ↔ (Architektur) ↔ Plan ↔ Umsetzung ab.
+- **Nebenfunde und Folge-Issues:** Ein Fehler-Issue behandelt die ganze Fehlerklasse, nicht die Einzelstelle. Was
+  darüber hinaus auffällt, ordnet der Abschluss zu: belegte Wirkung → Folge-Issue, Kleinkram → ein Sammel-Issue
+  je Bereich, alles andere abgelehnt. Ab dem Folge-Issue eines Folge-Issues entscheidet der Mensch.
 - **Kontext-Ökonomie:** Kontextpaket, Lese-Disziplin, Größenbudgets, frischer Implementierer je
   Einheit, eine Session je Einheit (Details in den Konventionen).
 - **Test-Ökonomie:** Tests sichern Verhalten an der Grenze der getesteten Klasse bzw. des Moduls ab, je
@@ -95,6 +100,26 @@ nächste Session. Jeder Agent steigt dort ein, statt das Projekt erneut zu durch
 - Commits: `IS-<NNN>: <kurz>` je Planungsartefakt und je review-gesicherter Impl-Einheit.
 
 Vollständige Regeln: [`share/konventionen.md`](share/konventionen.md) · Gate: [`share/review-gate.md`](share/review-gate.md).
+
+### Autonom arbeiten: `/autonom`
+
+`/autonom IS-012 push` (Codex: `$autonom IS-012 push`) bearbeitet genau ein Issue bis zum Abschluss, statt an jeder
+Freigabe zu warten. Der Aufruf ist die Freigabe; das Modell kann den Skill nicht selbst starten. Reviews, Tests und
+Gate-Kette laufen unverändert. Zu Beginn stellt die Session alle absehbaren Fragen auf einmal, danach entscheidet sie
+nach einer festen Tabelle selbst und protokolliert jede Entscheidung, die sonst bei dir läge, in
+`.gate-logs/<KEY>/autonome-entscheidungen.md`. Sie hält nur an, wenn mehrere sinnvolle Lösungen unterschiedlich
+wirken, ein Vertrag geändert würde, etwas Unwiederbringliches ansteht oder fremde Arbeit betroffen ist. Ohne das Wort
+`push` pusht sie nichts; mit `push` gehen auch lokale Commits anderer Sessions auf dem Hauptbranch mit. Am Ende steht ein kurzer Bericht mit den Entscheidungen, die du ansehen solltest.
+Regeln: [`.claude/skills/autonom/SKILL.md`](.claude/skills/autonom/SKILL.md), Codex:
+[`codex/skills/autonom/SKILL.md`](codex/skills/autonom/SKILL.md).
+
+Damit nichts auf eine Berechtigungsabfrage wartet, die Session im Auto-Mode starten. Wer zusätzlich absichern will,
+dass Claude Code nicht vorzeitig aufhört, setzt nach dem Aufruf ein Ziel, das ein zweites Modell nach jedem Turn
+prüft:
+
+```
+/goal Die Session hat die Schlusszeile „AUTONOM: fertig IS-012“ oder „AUTONOM: angehalten IS-012“ ausgegeben, oder es sind 60 Turns vergangen
+```
 
 ### Parallele Sessions: Arbeitsbaum-Modus (opt-in)
 
@@ -181,6 +206,10 @@ Session, etwa für einen Nachtlauf) und nur bei rein technischen Blockern
 und erst nach dem Urteil dedupliziert, nur Blocker der Linse werden verifiziert (gebündelt nach Datei, zweite Stimme nur bei Widerlegung oder
 Herabstufung unter hoch),
 Verify-Prompts sind kompakt mit Lese-Budget, Rückgaben enthalten nur bestätigte Findings und Zähler.
+Als Pilot kann in Stufe L eine Linse an den jeweils anderen Hersteller gehen (Claude ↔ Codex; Codex
+startet Claude zusätzlich nach dem eigenen Review); das braucht deine
+Erlaubnis je Projekt, weil Code an einen weiteren Anbieter geht, und die jeweils andere CLI im PATH
+([`share/review-gate.md`](share/review-gate.md) Abschnitt 7).
 Gemessen 09/2026 waren 85 % aller Workflow-Agenten Verify-Stimmen bei 3–10 % Widerlegungsquote.
 Neue oder geänderte Agenten greifen erst nach einem Session-Neustart. Den Verbrauch je Agent, Modell,
 Effort und Review-Serie misst [`share/tools/verbrauch_auswerten.py`](share/tools/README.md).
@@ -202,7 +231,7 @@ Ausnahme in [`codex/AGENTS.md`](codex/AGENTS.md): Sobald eine Reviewrunde keine 
 Kritisch/Hoch enthält, werden Mittel grundsätzlich minimal eingearbeitet (sonst mit Grund
 und Ziel vertagt), Niedrig nach Ermessen. Danach gibt es kein weiteres Review und keinen
 Fixcheck, auch wenn eine Projekt-`CLAUDE.md` wie in BreakMySystem.ai auf den Claude-Fixcheck
-verweist. Nach Codefixes laufen betroffene Tests und die schnellen Gates; menschliche Phasenfreigaben
+verweist. Wie bei Claude ist Runde 1 ein voller Kaltreview und ab Runde 2 nur das Delta dran. Nach Codefixes laufen betroffene Tests und die schnellen Gates; menschliche Phasenfreigaben
 gelten weiter. Vor jedem Commit (bei einer Implementierungseinheit einmal nach Review und
 Korrekturen) und vor einem autorisierten Push gleicht Codex die Projekt-Gates mit vorhandenen
 CI-Workflows ab und verlangt gültige Nachweise für alle relevanten lokal ausführbaren Prüfungen
@@ -224,6 +253,8 @@ erst für neue Codex-Sitzungen und Agenten.
   sinngemäß gleich halten (Pflegehinweis in `share/review-checkliste.md`).
 - Review-Gate (Prüftiefe, Abschluss ohne Bestätigungsrunde, Konvergenz-Stopp) und Workflow-Muster:
   `share/review-gate.md`.
+- Nebenfunde und Folge-Issues: `share/konventionen.md`, Codex `codex/AGENTS.md`.
+- Autonomer Lauf (Zuständigkeitstabelle, Push, Fertig-Kriterien): beide `autonom`-Skills gleich halten.
 - Dokumentaufbau: `share/vorlagen/*.md`.
 - Codex-Modellrouting: `codex/AGENTS.md`, `codex/agents/` und `codex/config.defaults.toml`.
 - Codex-Reviewabschluss: `codex/AGENTS.md`, `codex/agents/reviewer*.toml`, Autor-Rollen

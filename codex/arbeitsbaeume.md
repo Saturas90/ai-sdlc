@@ -77,10 +77,11 @@ und mit `nummernPruefung`, nur dort `-Gate`. `finish -Key K`, `status`: siehe �
   auch ein Bugfix der Prüftiefe S (kein `[K]`, nichts Sicherheits- oder Datenkritisches, keine Migration) per
   `wt commit -Gate`, wenn `git status --porcelain` keine fremden Code-Pfade zeigt. Sonst ändert sich Code nur
   im Issue-Worktree: ein Worktree je Issue, eine Sitzung je Worktree, im Worktree-Ordner als eigenes Projekt
-  (App: Local-Modus; CLI: `codex -C <worktree>`); Unteragenten erhalten relative Pfade, nie solche des
+  (App: Local-Modus; CLI: `codex -C <worktree>`; im Mandat `$autonom` ohne Sitzungswechsel, mit dem Worktree als
+  Arbeitsverzeichnis jedes Befehls und Unteragenten); Unteragenten erhalten relative Pfade, nie solche des
   Hauptcheckouts.
 - **Verboten:** im Hauptcheckout Branchwechsel (`checkout`/`switch`), `stash`, `reset`, `restore` fremder
-  Pfade, `git add -A`/`commit -a` und Commits außer per `wt commit`; in Issue-Branches `merge` (`wt integrate`
+  Pfade, `git add -A`/`commit -a` und Commits außer per `wt commit` (Ausnahme: `git merge --ff-only` auf den geprüften Merge-Commit im Mandat `$autonom` mit Push); in Issue-Branches `merge` (`wt integrate`
   verweigert Merge-Commits mit 12); überall `rebase --skip`, `--force`, `branch -D`/`-f`, `worktree add -B`,
   `update-ref` auf den Hauptbranch, `push --force` — Git schlägt genau solche Varianten vor; stattdessen
   melden. In der Codex-App weder den Worktree-Modus (übernimmt uncommittete Änderungen des Hauptcheckouts)

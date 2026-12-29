@@ -28,16 +28,16 @@
 - <Bereich/Dokument> — <warum nicht lesen>
 
 ## Vertagt
-<Hauptsession: je vertagtem Mittel/Niedrig-Finding eine Zeile — Phase, Finding (Datei:Zeile, ein Satz),
-Ziel (Folge-Issue oder dauerhaft abgelehnt). Blocker stehen hier nur nach Entscheidung des Menschen. Der
+<Hauptsession: je vertagtem Mittel/Niedrig-Finding und je Nebenfund eine Zeile — Phase, Fund (Datei:Zeile, ein
+Satz, bei Nebenfunden die belegte Wirkung), vorgesehenes Ziel (Folge-Issue, Sammel-Issue oder abgelehnt; dasselbe Fehlermuster kommt nicht hierher, sondern sofort in den Plan). Blocker stehen hier nur nach Entscheidung des Menschen. Der
 Abschluss übernimmt die Liste in die Zusammenfassung. Wird bei vollem Budget nie gekürzt.>
 
 ## Stand
 <Nur die Hauptsession, ≤ 1 KB, wird bei vollem Budget nie gekürzt. Vor jedem Commit überschreiben und
-mitcommitten: nächster Schritt, offene Entscheidungen. Mitten im Gate am Ende jeder Runde und vor dem
-Fixcheck: Gegenstand, Prüftiefe, Runde, Gate-Schritt (Review / Korrektur / Fixcheck), offene Findings
+mitcommitten: nächster Schritt, offene Entscheidungen. Mitten im Gate am Ende jeder Runde und vor
+Diff-Abgleich bzw. Fixcheck: Gegenstand, Prüftiefe, Runde, Gate-Schritt (Review / Korrektur / Diff-Abgleich / Fixcheck), offene Findings
 (Tabelle oder Verweis auf eine Datei in der Gate-Ablage, Standard `.gate-logs/<issue>/`), Unterordner der
 jüngsten Sicherung, in Stufe L die Ordner der Mutationsergebnisse, vor einer Lösch-Einheit die
 Löschentscheidung (bleibt bis zu deren Commit), ggf. die Stufen-Abbildung und die max-Eskalation (ab Runde,
-gewählte Runden, Freigabe-Grundlage). Hat das Projekt eine eigene Übergabe-Ablage, steht hier nur
+gewählte Runden, Freigabe-Grundlage). Im Mandat (`/autonom`) der Pfad der Mandatsdatei. Hat das Projekt eine eigene Übergabe-Ablage, steht hier nur
 der Verweis darauf.>

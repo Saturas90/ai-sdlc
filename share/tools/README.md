@@ -68,6 +68,14 @@ Werte dieses Skripts): gesamt 5.086 $, Workflow-Reviewer 56 % (`reviewer-kritisc
 davon 85 % Verify. Aus einer gesonderten Agenten-Auswertung von 39 Mehrrunden-Serien (20.09.–02.10.):
 im Mittel 4,6 Runden je Serie, 17 % der Review-Tokens nach dem ersten grünen Gate.
 
+Referenz vor der Beschränkung des Fixchecks auf Stufe L und Gate-Fixes und vor dem Delta ab Runde 2 (BMS;
+Fundraten aus 51 von 90 Zusammenfassungen seit 20.11.2026, die ihre Runden zählbar notieren): Runden mit
+mindestens einem Blocker — Issue R1 18 von 29, R2 5 von 21; Plan R1 9 von 23, R2 3 von 11; Code R1 23 von 104,
+R2 1 von 27; Abschluss R1 11 von 31. Fixcheck: 86 Läufe, kein Blocker, 34 Mittel, 165 Niedrig. Von fünf
+nachgelesenen R2-Blockern gingen vier auf einen R1-Fix oder ein nicht behobenes R1-Finding zurück, einer ließ sich
+nicht zuordnen. Gate-Fix-Commits: 8 seit 01.12. Folge-Issues ab ISSUE-0380: 54 von 85, Ketten bis Tiefe 8.
+Verbrauch 08.–29.12.2026 gesamt 6.045 $, davon Reviewer rund 36 % und Hauptsession 32 %.
+
 ## Was vergleichen
 
 Erst Zeiträume ab einem Session-Neustart nach der Änderung messen — geänderte Agenten greifen erst dann.
@@ -79,6 +87,9 @@ Absolutwerte vergleichen:
   `reviewer-architektur`).
 - Anteil `workflow:workflow-subagent` und `agent:general-purpose` (untypisierte Spawns; sollten durch die
   `agentType`-Pflicht und `rechercheur` gegen null gehen).
+- Gate-Fix-Commits und Bugs, die auf einen Mittel/Niedrig-Fix ohne Fixcheck zurückgehen (Rückweg in
+  `review-gate.md` Abschnitt 3), und Blocker, die erst nach dem Abschluss auffallen.
+- Folge-Issues: Anteil an den neuen Issues, größte Generation, Umfang der Sammel-Issues.
 - Hauptsession: Anteil der Kosten in Requests über 300K bzw. 500K Kontext (Session-Schnitt).
 - Turns je Spawn von `implementierer` und `impl-planer` (Kontext-Anker im Plan, frischer Autor je Einheit).
 - Output je Spawn beim Wechsel der Modellversion hinter einem Alias (z. B. `opus`) — neuere Modelle

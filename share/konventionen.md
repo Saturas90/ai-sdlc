@@ -34,9 +34,45 @@ issues/
 
 ## Dokument-Grundregeln (Issue, Architektur, Impl-Plan)
 
-- **Offene Fragen** stehen — falls vorhanden — als **letzter** Abschnitt, jeweils als Checkbox `- [ ]`, und müssen vom Menschen beantwortet werden (`- [x]` + Antwort), **bevor** die nächste Phase beginnt. Keine offenen Fragen ⇒ Abschnitt weglassen. Solange eine offene `- [ ]` im Abschnitt steht, ist das Gate **nicht** passierbar. Fragen, die schon im Entwurf stehen, klärt der Mensch **vor** dem ersten Review — ihre Antworten ändern das Artefakt.
-- **Out of Scope**: jeder Punkt referenziert entweder ein **konkretes zukünftiges Issue** (aus dem Projektplan) **oder** wird als **dauerhaft abgelehnt** markiert. Nichts Schwebendes.
+- **Offene Fragen** stehen — falls vorhanden — als **letzter** Abschnitt, jeweils als Checkbox `- [ ]`, und müssen vom Menschen beantwortet werden (`- [x]` + Antwort; Ausnahme: Mandat, „Freigabe-Prinzip“), **bevor** die nächste Phase beginnt. Keine offenen Fragen ⇒ Abschnitt weglassen. Solange eine offene `- [ ]` im Abschnitt steht, ist das Gate **nicht** passierbar. Fragen, die schon im Entwurf stehen, klärt der Mensch **vor** dem ersten Review — ihre Antworten ändern das Artefakt.
+- **Out of Scope**: jeder Punkt referenziert entweder ein **konkretes zukünftiges Issue** (aus dem Projektplan) **oder** wird als **dauerhaft abgelehnt** markiert. Nichts Schwebendes. Für Mängel gilt „Nebenfunde und Folge-Issues“; ein abgetrennter Teil des Issues (Scope-Schnitt, Budget) ist kein Nebenfund und bekommt mit Freigabe des Menschen ein eigenes Issue.
 - **Kein Scope-Creep**: Es wird ausschließlich geplant/umgesetzt, was im Issue dokumentiert ist.
+
+## Nebenfunde und Folge-Issues
+
+**Nebenfund** = ein Mangel, den Review, Umsetzung, Gate-Kette oder Abschluss aufdecken, den der Gegenstand aber
+nicht verursacht hat und den das Issue nicht deckt. Er bekommt während des Issues nur eine Zeile in `kontext.md` ›
+Vertagt; nur die erste Tabellenzeile wird sofort geprüft und behandelt. Neue Issues legt erst der Abschluss an,
+einmal und dedupliziert, auch für vertagte Mittel/Niedrig-Findings. Sofort melden nur, was nicht warten kann (akute Sicherheitslücke, drohender
+Datenverlust, roter Hauptbranch). Es gilt die erste passende Zeile:
+
+| Fund | Ziel |
+|------|------|
+| dasselbe Fehlermuster wie im Issue an einer weiteren Stelle (nicht in Sammel-Issues) | **laufendes Issue**, sofort (nächster Punkt) |
+| Fehlverhalten, Sicherheits- oder Datenrisiko, verletzter Vertrag — **belegt** durch Reproduktion, roten Test oder einen Codepfad mit echtem Aufrufer | **Folge-Issue**; gibt es dazu schon ein Issue, das weder freigegeben noch in Arbeit ist, dort ergänzen, sonst im Folge-Issue darauf verweisen |
+| Kleinkram mit benennbarem Nutzen (Texte, Doku, Benennung) | eine Zeile im **Sammel-Issue** des Bereichs; Testballast ins Aufräum-Issue (Test-Ökonomie › Bestand) |
+| alles Übrige, z. B. „könnte man härten“ ohne Beleg | **dauerhaft abgelehnt**, Grund in einem Halbsatz |
+
+- **Fehlerklasse statt Einzelstelle:** Ein Fehler-Issue beschreibt das Fehlermuster. `issue-autor` sucht es per
+  Grep im ganzen Repo, trägt die Fundstellen in `kontext.md` ein und formuliert die Akzeptanzkriterien für die
+  Klasse. Taucht eine weitere Stelle erst später auf und decken die Akzeptanzkriterien sie, ergänzt die
+  Hauptsession den passenden offenen Plan-Schritt um die Stelle, ohne Rückfrage; ist er schon `[x]`, hängt sie einen
+  neuen Schritt gleicher Prüftiefe an (auch im Abschluss: zurück zu `/implementieren`). Decken sie sie nicht, ist das eine
+  Scope-Änderung (Mensch bzw. Mandat). Braucht die Stelle eine andere Lösung, eine eigene
+  Architekturentscheidung oder eine höhere Prüftiefe, wird sie ein Folge-Issue.
+- **Sammel-Issue:** je Bereich (Modul, Dokumentgruppe) höchstens ein nicht freigegebenes, Titel
+  `Sammel: <Bereich>`, am Ende der Issue-Liste, damit der Orchestrator es zuletzt wählt; neue andere Issues davor
+  eintragen. Die Funde stehen als Liste in seinem `issue.md` (Entwurf), das der Abschluss anlegt bzw. ergänzt und
+  mitcommittet. Ab der Freigabe kommt nichts mehr dazu; spätere Funde eröffnen das nächste. Den Beleg eines
+  Folge-Issues trägt die Zusammenfassung des Ursprungs, `issue-autor` liest ihn dort.
+- **Generation:** Ein ursprüngliches Issue hat Generation 0, ein Folge-Issue die seines Ursprungs plus 1, ein
+  Sammel-Issue immer 1; fehlt die Angabe bei einem erkennbaren Folge-Issue, gilt 1. Projektplan-Zeile und `issue.md` nennen die Herkunft (`aus <KEY>, Generation <n>`).
+  Ab **Generation 2** und für jeden Fund aus einem Sammel-Issue entscheidet der Mensch, ob ein Issue oder ein
+  Sammel-Eintrag entsteht; was in die letzte Tabellenzeile fällt, lehnt die Session auch hier selbst ab. Er bekommt dazu die Kette der Vorgänger, die belegte Wirkung und eine Empfehlung
+  (umsetzen, Ursache grundsätzlich lösen, ablehnen). Kleinkram aus einem gewöhnlichen Folge-Issue geht ohne
+  Entscheidung ins Sammel-Issue. Bis zu seiner Entscheidung steht der Fund als „wartet auf
+  Entscheidung“ in Zusammenfassung, Abschlussmeldung und Projektplan (Abschnitt „Wartet auf Entscheidung“);
+  das laufende Issue schließt trotzdem ab.
 
 ## Korrektur nach Review (alle erzeugenden Agenten)
 
@@ -59,7 +95,7 @@ issues/
   bis zu seiner Entscheidung offen.
 - Nicht zutreffende Findings mit Beleg ablehnen, statt sie irgendwie einzubauen.
 - Rückgabe: Fix-Protokoll je Finding `umgesetzt (Fundstellen Datei:Zeile) | abgelehnt (Grund) | gemeldet (Grund)`
-  — die Fundstellen braucht der Fixcheck für Zuordnung und Rücknahme.
+  — die Fundstellen brauchen Diff-Abgleich und Fixcheck für Zuordnung und Rücknahme (`review-gate.md` Abschnitt 3).
 
 ## Kontext-Ökonomie (große Projekte)
 
@@ -110,7 +146,8 @@ issues/
   Import-Scanner, Repo-Scanner, Doku- und Verzeichnisleser), ohne Tests mit Docker, Datenbank oder geteilten
   Sperren. Den Befehl führt die Projekt-CLAUDE.md, `kontext.md` übernimmt ihn; ein neuer solcher Test gehört
   ins Set.
-- **Drift-Prüfung** (vor dem Commit einer Impl-Einheit, ohne Arbeitsbaum-Modus): Steht HEAD unmittelbar vor dem
+- **Drift-Prüfung** (vor dem Commit einer Impl-Einheit, ohne Arbeitsbaum-Modus; ihre Nachprüfung nutzt auch der
+  Push im Mandat, Bedingungen dort: `/autonom` › Push): Steht HEAD unmittelbar vor dem
   Commit nicht mehr auf der Gate-Basis (HEAD beim Start der grünen Kette), weil fremde Commits hinzukamen — auch
   während einer Drift-Prüfung —, läuft die Kette nicht erneut, wenn (1) die fremden Commits keine eigenen Pfade
   berühren (sonst anhalten und dem Menschen melden, wie in `review-gate.md` 3.1), (2) weder sie noch die eigene
@@ -139,7 +176,8 @@ issues/
   Häkchen, „Stand“ in `kontext.md`; mitten im Gate zusätzlich die Angaben aus `review-gate.md` 2.4; im
   Arbeitsbaum-Modus liegt beides für ein Issue mit Worktree dort, siehe `wt status`). Ab geschätzt ~200K
   Kontext am nächsten Einheits- bzw. Rundenende übergeben und eine neue Session vorschlagen; über ~300K
-  keine neue Einheit beginnen.
+  keine neue Einheit beginnen. Im Mandat (`/autonom`) läuft eine Session über alle Phasen weiter und setzt nach
+  einer Kontext-Verdichtung bei Mandatsdatei und „Stand“ an.
 
 ## Test-Ökonomie
 
@@ -226,11 +264,18 @@ An jedem Planungs-Gate (Issue, Architektur, Impl-Plan) gibt **der Mensch** expli
 
 **Stehende Freigabe (opt-in):** Hat der Mensch sie erteilt (Projekt-CLAUDE.md, gespeicherte
 Nutzervorgabe/Memory oder ausdrücklich in der Session), gilt ein Planungsartefakt als freigegeben, sobald das
-Review-Gate erfüllt, der Fixcheck ohne offenen Befund durchlaufen ist und keine Entscheidung des Menschen
-aussteht (kein offener oder gemeldeter Blocker, kein Fix mit Entscheidungsbedarf, keine offene Meldung
+Review-Gate erfüllt, sein Abschluss (`review-gate.md` Abschnitt 3) durchlaufen ist und keine Entscheidung des
+Menschen aussteht (kein offener oder gemeldeter Blocker, kein Fix mit Entscheidungsbedarf, keine offene Meldung
 „unklare Herkunft“, kein Fixcheck-Befund ab hoch außerhalb der Fixes): Statuszeile setzen, Prüftiefe, Runden,
 Ergebnis, offene Mittel/Niedrig und Vertagtes transparent nennen, committen. Offene Fragen beantwortet immer
 der Mensch.
+
+**Mandat (`/autonom <KEY>`, je Aufruf):** Ruft der Mensch den Skill auf, ist das seine ausdrückliche Freigabe,
+genau dieses Issue ohne Rückfragen bis zum Abschluss zu bearbeiten. Wo Skills oder Regeln dann eine Freigabe,
+Antwort oder Entscheidung des Menschen verlangen, gilt die Zuständigkeitstabelle des Skills
+(`~/.claude/skills/autonom/SKILL.md`): Die Session entscheidet und protokolliert, oder sie hält an.
+Review-Gates, Gate-Kette, Test- und Scope-Regeln bleiben unverändert. Das Mandat endet mit der Schlusszeile
+`AUTONOM: fertig` oder auf Zuruf und ruht an einem Haltepunkt; kein Agent erteilt, erweitert oder verlängert es selbst.
 
 ## Status- & Freigabe-Marker (maschinell prüfbar)
 
@@ -238,7 +283,8 @@ Damit der Orchestrator Gates nicht überspringt, hängen Freigabe, offene Fragen
 Projektfortschritt an eindeutigen Textmarkern statt an Interpretation:
 
 - **Freigabe:** Jedes Planungsartefakt trägt genau **eine** Statuszeile. Im Entwurf: `**Status:** Entwurf`.
-  Erst nach menschlicher Freigabe ersetzt der zuständige Skill sie durch `**Status:** Freigegeben`.
+  Erst nach menschlicher Freigabe (auch als stehende Freigabe oder Mandat) ersetzt der zuständige Skill sie
+  durch `**Status:** Freigegeben`.
   „Freigegeben“ = **exakt diese Zeile**, nicht das bloße Vorkommen des Wortes.
 - **Offene Fragen:** immer als Checkbox `- [ ]` (nie Freitext). Offene `- [ ]` im Abschnitt „Offene Fragen“ ⇒ Gate gesperrt.
 - **Issue-Fortschritt:** Der Projektplan führt je Issue eine Status-Spalte (`offen` → `erledigt`).
@@ -276,4 +322,5 @@ hier beschrieben.
 
 Nach vollständiger Implementierung + Reviews: kurze **Zusammenfassung** (was wurde getan, Review-Ergebnis
 je Phase in einer Zeile) + **Scope-Abgleich** Issue ↔ (Architektur) ↔ Impl-Plan ↔ Implementierung. Nichts
-darf umgesetzt sein, das nicht im Issue dokumentiert war.
+darf umgesetzt sein, das nicht im Issue dokumentiert war. Vertagtes und Nebenfunde bekommen hier ihr Ziel
+(„Nebenfunde und Folge-Issues“).
